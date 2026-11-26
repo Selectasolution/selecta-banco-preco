@@ -1,3 +1,4 @@
+<!-- BUILD 2026-11-26-FIN-BAL01 | Financeiro: lancamento manual por competencia, canal, categoria, pagamento e comprovante; balancete gerencial ML+Shopee com fonte e pendencias declaradas; juros de credores/investidores e juros automáticos EXCLUIDOS do Termometro, historicos intactos; junho/julho fora do operacional, preservados para Fiscal. SQL aditivo FIN-DESPESAS-V1 obrigatorio ANTES do uso do novo cadastro. -->
 <!-- BUILD 2026-11-17-INV-OFF | AUDIT-APP-13: desativa UI Investidor e bloco visual legado, remove carregamentos exclusivos; preserva ledger/juros, capital, operacoes, cobrancas, ecom_mp_saldo, ml-orders/ml-market, fiscais e historicos. Zero SQL/Edge/cron. -->
 <!-- BUILD 2026-11-15-PC01 | Adiciona somente categoria PC (Perfumaria e Cosméticos) ao Catalogo; codigo PC-0001; simulacao independente sem anuncio ML, reutilizando integralmente ecomAlvo._simMargem, FRETE_TBL, PTAX e provisoes atuais. Taxa fornecida no simulador (referencia ajustavel pela tarifa efetiva do ML). Nenhum SQL estrutural, Edge, financeiro, politica ou fluxo de anuncio alterado. -->
 <!-- BUILD 2026-11-15-FIN04 | SELECTA: Compras/Envio do dia simplificada (remove coluna ANTEC. MP), adiciona Lucro Realizado por dia de entrega, preserva Lucro Previsto, mantém política ativa sem colchão comercial; parâmetro de colchão segue oculto para compatibilidade interna. Zero SQL/Edge. -->
@@ -2853,12 +2854,38 @@
     <div class="vd-messel"><button id="fm-prev">‹</button><span class="vd-mes" id="fm-mes">—</span><button id="fm-next">›</button></div>
     <h3>Canais · competência do mês</h3>
     <table class="trm" id="fm-canais"><tbody><tr><td class="ph">carregando…</td></tr></tbody></table>
-    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Razão financeiro da empresa e leitura dos canais. Juros e despesas históricas permanecem no resultado; módulo Investidor desativado. O total dos canais utiliza a convenção conservadora vigente.</div>
+    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Balancete gerencial dos dois canais com despesas reais informadas manualmente, inclusive juros. Sem juros automáticos nem saldos de capital de terceiros. Apuração fiscal e recebimentos ainda exigem conciliação.</div>
   </div>
+<style id="fin-desp-v1-css">
+#tab-financeiro .fin-desp-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
+#tab-financeiro .fin-desp-btn{border:1px solid #10b981;background:#075540;color:#f0fdf4;padding:8px 13px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer}
+#tab-financeiro .fin-desp-btn:disabled{opacity:.5;cursor:not-allowed}
+#tab-financeiro .fin-desp-compact{width:100%;border-collapse:collapse;font-size:12px}
+#tab-financeiro .fin-desp-compact td,#tab-financeiro .fin-desp-compact th{padding:9px 10px;border-bottom:1px solid #293650;text-align:left;vertical-align:top}
+#tab-financeiro .fin-desp-compact td:nth-last-child(2),#tab-financeiro .fin-desp-compact th:nth-last-child(2){text-align:right;white-space:nowrap}
+#tab-financeiro .fin-desp-help{font-size:11px;color:#a4b2c9;line-height:1.5;margin:8px 0}
+#tab-financeiro .fin-desp-warn{padding:10px 12px;border:1px solid #86651c;background:#30220e;color:#facc6b;border-radius:8px;font-size:12px;line-height:1.4;margin:9px 0}
+#tab-financeiro .fin-desp-ok{padding:9px 11px;border:1px solid #17664b;background:#092c21;color:#86efac;border-radius:8px;font-size:12px;margin:9px 0}
+#fin-desp-overlay{position:fixed;inset:0;z-index:10000;background:rgba(0,8,17,.83);display:none;align-items:center;justify-content:center;padding:15px}
+#fin-desp-overlay .fin-desp-modal{width:min(720px,100%);max-height:92vh;overflow-y:auto;border-radius:15px;background:#111b2f;border:1px solid #365378;padding:21px;box-shadow:0 16px 50px #0009;color:#e6edf7}
+#fin-desp-overlay .fin-desp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+#fin-desp-overlay label{font-size:11px;color:#b6c5db;display:flex;flex-direction:column;gap:5px}
+#fin-desp-overlay input,#fin-desp-overlay select{width:100%;min-width:0;background:#0d1728;color:#e6edf7;border:1px solid #354561;border-radius:8px;padding:9px;font-size:13px}
+#fin-desp-overlay .fin-desp-span2{grid-column:1/-1}
+#fin-desp-overlay .fin-desp-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:17px}
+#fin-desp-overlay .fin-desp-actions button{padding:9px 14px;border-radius:8px;cursor:pointer;color:#e6edf7;border:1px solid #47546c;background:#263550}
+#fin-desp-overlay .fin-desp-actions button.primary{background:#0b805e;border-color:#10b981;color:#fff;font-weight:700}
+#tab-financeiro .fin-desp-result{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;color:#6ee7b7}
+@media(max-width:650px){#fin-desp-overlay .fin-desp-fields{grid-template-columns:1fr}#tab-financeiro .fin-desp-compact{font-size:11px}}
+</style>
 <div id="fin-empresa-body"><!-- BUILD 2026-09-15-E: razao da SELECTA (doutrina Igor 15/09 — capital, investidores e a matematica que move a operacao sao da empresa, nao dos canais) --><!-- BUILD 2026-08-17-B: Financeiro = visao mensal (Termometro; Por mes/competencia foi para o Historico no 26-M) -->
       <div class="ecard" style="border-color:var(--eteal)">
         <h3>Termômetro financeiro · <span id="fn-termo-mes" style="color:var(--eteal);text-transform:none;letter-spacing:0"></span></h3>
         <div id="fn-termometro"><div class="ph">carregando…</div></div>
+      </div>
+      <div class="ecard" style="margin-top:16px;border-color:var(--eteal)">
+        <div class="fin-desp-toolbar"><div><h3 style="margin:0">Despesas reais da loja</h3><div class="fin-desp-help">Lance manualmente custos operacionais e juros por competência. Não repita custos de produtos, tarifas ML/Shopee ou impostos já incluídos no balancete.</div></div><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
+        <div id="fin-desp-status"></div><div id="fin-desp-list"><div class="ph">Selecione um mês no Financeiro.</div></div>
       </div>
       <!-- BUILD 2026-08-26-M: quadrante "Por mes (competencia)" MOVIDO para o Historico (decisao Igor 28/08) -->
       <div class="ecard" style="margin-top:18px;border-color:var(--eteal)"><!-- BUILD 2026-08-26-N: Conta Mercado Pago — creditos previstos por dia (Parte A). BUILD 2026-08-26-O: saldo disponivel (Edge mp-conta + ecom_mp_saldo, Realtime) -->
@@ -2869,6 +2896,25 @@
       </div>
       </div><!-- /fin-empresa-body -->
   </div><!-- /fin-sub-termo -->
+  <div id="fin-desp-overlay" role="dialog" aria-modal="true" aria-label="Lançar despesa">
+    <div class="fin-desp-modal">
+      <h3 id="fin-desp-titulo" style="font-weight:700;font-size:16px;margin:0 0 12px;color:#6ee7b7">Lançar despesa</h3>
+      <form id="fin-desp-form" class="fin-desp-fields" autocomplete="off">
+        <label>Competência (mês do custo) *<input id="fin-desp-comp" type="month" required min="2026-08"></label>
+        <label>Data da despesa *<input id="fin-desp-data" type="date" required></label>
+        <label>Categoria *<select id="fin-desp-categoria" required></select></label>
+        <label>Canal *<select id="fin-desp-canal" required><option value="geral">Geral / empresa</option><option value="mercado_livre">Mercado Livre</option><option value="shopee">Shopee</option></select></label>
+        <label>Valor (R$) *<input id="fin-desp-valor" type="text" inputmode="decimal" placeholder="Ex.: 1.250,00" required></label>
+        <label>Situação *<select id="fin-desp-situacao"><option value="paga">Paga</option><option value="a_pagar">A pagar</option></select></label>
+        <label id="fin-desp-pago-wrap">Data do pagamento *<input id="fin-desp-pagamento" type="date"></label>
+        <label>Comprovante ou referência<input id="fin-desp-comprovante" type="text" maxlength="300" placeholder="NF, PIX, boleto, recibo... (opcional)"></label>
+        <label class="fin-desp-span2">Descrição *<input id="fin-desp-descricao" type="text" maxlength="500" placeholder="Identifique a despesa e o motivo" required></label>
+        <div class="fin-desp-span2 fin-desp-help">Sem comprovante, o valor ficará identificado como <b>informado manualmente</b>, não como verificado. Pagamento e competência são controles distintos.</div>
+        <div class="fin-desp-span2" id="fin-desp-erro" style="color:#fca5a5;font-size:12px" aria-live="polite"></div>
+        <div class="fin-desp-span2 fin-desp-actions"><button id="fin-desp-cancelar" type="button">Cancelar</button><button id="fin-desp-salvar" class="primary" type="submit">Salvar lançamento</button></div>
+      </form>
+    </div>
+  </div>
 </section>
 
 <!-- BUILD 2026-09-15-C: Radar de Nicho promovido a aba principal (rastreador de oportunidades; fonte atual = ML via Edge ml-radar) -->
@@ -5963,7 +6009,7 @@ const ecomFinanceiro={
     };
     const grupos=V.porDia(vivos), chaves=grupos.map(g=>g.k).filter(Boolean);
     const real=await this.lucrosRealizadosPorDia(chaves);
-    let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>lucro realizado</span><span></span></div>';
+    let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>resultado gerencial entregue</span><span></span></div>';
     h+=grupos.map((g,ix)=>{ const x=soma(g.itens), lr=Number((real.mapa||{})[g.k]||0), lrPend=Number((real.pend||{})[g.k]||0);
       return '<div class="fn-dia">'
         +'<span class="ix">'+(ix+1)+'.</span>'
@@ -5971,26 +6017,15 @@ const ecomFinanceiro={
         +'<span class="un"><span class="k">un.</span><span>'+x.u+'</span></span>'
         +'<span class="cp"><span class="k">compra</span><span style="color:var(--eteal);font-weight:600">R$ '+this.fmt(x.custo)+(x.sc>0?' <span style="color:var(--eamber)" title="'+x.sc+' item(ns) sem USD ou PTAX válida — valor parcial">*</span>':'')+'</span></span>'
         +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+this.fmt(x.luc)+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) sem comissão ou custo atualizado — fora da soma">*</span>':'')+'</span></span>'
-        +'<span class="lr"><span class="k">lucro realizado</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">R$ '+this.fmt(lr)+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
+        +'<span class="lr"><span class="k">resultado gerencial entregue</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">R$ '+this.fmt(lr)+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
         +'<button class="vbtn sm pdf" data-pdfdia="'+(g.k||'sem')+'" title="PDF para o fornecedor: itens deste dia de envio (descrição + quantidade, sem preço)">📄 PDF</button></div>'; }).join('');
     box.innerHTML=h;
   },
   lucroRealizadoPedido(v){
-    const direto=Number(v&&v.resultado_liquido);
-    if(Number.isFinite(direto)) return Math.round(direto*100)/100;
-    if(!v) return null;
-    const q=Math.max(1,Math.round(Number(v.quantidade)||1));
-    const receita=v.receita_bruta!=null?Number(v.receita_bruta):Number(v.preco_venda)*q;
-    if(!Number.isFinite(receita)||receita<=0) return null;
-    const fre=((v.frete_onus||'vendedor')==='vendedor')?(Number(v.frete_valor)||0):0;
-    const taxas=v.taxas_ml_total!=null?Number(v.taxas_ml_total):((Number(v.comissao_valor)||0)+(Number(v.tarifa_fixa_valor)||0)+fre);
-    const custo=v.custo_total!=null?Number(v.custo_total):(v.custo_unitario!=null?Number(v.custo_unitario)*q:null);
-    if(!Number.isFinite(taxas)||!Number.isFinite(custo)) return null;
-    const r2=x=>Math.round(x*100)/100;
-    const nova=String(v.data_solicitacao||'').slice(0,10)>=SELECTA_SEM_COLCHAO_DESDE;
-    const imposto=v.imposto_valor!=null?Number(v.imposto_valor):r2(receita*(nova?SELECTA_TAXA_PRECIFICACAO.fracao:this.FIXOS.IMPOSTO));
-    const reserva=nova?0:r2(receita*this.FIXOS.COLCHAO);
-    return r2(receita-taxas-custo-imposto-reserva);
+    // Valor gerencial do razao; NULL e pendencia, jamais zero.
+    if(!v||v.resultado_liquido==null)return null;
+    const r=Number(v.resultado_liquido);
+    return Number.isFinite(r)?Math.round(r*100)/100:null;
   },
   async lucrosRealizadosPorDia(chaves){
     const mapa={}, pend={};
@@ -6222,20 +6257,35 @@ const ecomFinanceiro={
   _fonteCache:{t:0,d:null},
   async fonte(force){
     const now=Date.now();
-    if(!force && this._fonteCache.d && (now-this._fonteCache.t)<4000) return this._fonteCache.d;
-    const rv=await sb.from('ecom_vendas').select('id,ml_pedido_id,produto,produto_codigo,uf,status,data_solicitacao,data_entrega,data_liberacao_mp,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,taxas_ml_total,valor_recebido_ml,custo_total,colchao_valor,imposto_valor,resultado_liquido,margem_pct,ocorrencia,prejuizo_valor');
-    if(rv.error) throw rv.error;
-    const vendasAll=rv.data||[];
-    const vendas=vendasAll.filter(v=>!(v.status==='cancelado'&&!v.ocorrencia)); // 21-I: cancelado SEM ocorrência = fora; COM ocorrência = sinistro, permanece
-    let ledger=null;  try{ const r=await sb.from('ecom_vw_capital_saldo').select('*'); if(!r.error) ledger=r.data||[]; }catch(_e){}
-    let movs=null;    try{ const r=await sb.from('ecom_capital_mov').select('credor,tipo,valor,data_mov'); if(!r.error) movs=r.data||[]; }catch(_e){}
-    let despesas=null;try{ const r=await sb.from('ecom_despesa_op').select('id,data,descricao,valor').is('anulado_em',null).order('data'); if(!r.error) despesas=r.data||[]; }catch(_e){}
-    let recupItens=null; try{ const r=await sb.from('ecom_recuperavel_item').select('id,descricao,valor').is('baixado_em',null).order('id'); if(!r.error) recupItens=r.data||[]; }catch(_e){}
-    // AUDIT-APP-13: consultas exclusivas de exibicao/validacao do investidor desligadas.
-    // ecom_capital_mov, ecom_vw_capital_saldo e ecom_inv_operacao seguem ativos: preservam resultado historico.
-    this._invFunding=[]; this._invHist=[]; this._credSaldo=[];
-    let opsInv=null; try{ const r=await sb.from('ecom_inv_operacao').select('data_aporte,valor_aporte,valor_devido,status').neq('status','anulada'); if(!r.error) opsInv=r.data||[]; }catch(_e){} // BUILD 2026-09-28-A
-    const d={vendasAll,vendas,ledger,movs,despesas,recupItens,opsInv};
+    if(!force && this._fonteCache.d && now-this._fonteCache.t<4000) return this._fonteCache.d;
+    // FIN-BAL01: pagina TODAS as vendas. Evita truncamento silencioso em 1000 linhas Supabase.
+    const campos='id,ml_pedido_id,produto,produto_codigo,uf,status,data_solicitacao,data_entrega,data_liberacao_mp,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,taxas_ml_total,valor_recebido_ml,custo_total,colchao_valor,imposto_valor,resultado_liquido,margem_pct,ocorrencia,prejuizo_valor';
+    const vendasAll=[];
+    for(let off=0;off<100000;off+=800){
+      const r=await sb.from('ecom_vendas').select(campos).order('id',{ascending:true}).range(off,off+799);
+      if(r.error) throw r.error;
+      vendasAll.push(...(r.data||[]));
+      if((r.data||[]).length<800) break;
+      if(off+800>=100000) throw new Error('Limite de paginação excedido em ecom_vendas.');
+    }
+    const vendas=vendasAll.filter(v=>!(v.status==='cancelado'&&!v.ocorrencia));
+    let despesas=null,despErro=null;
+    try{
+      const itens=[];
+      for(let off=0;off<20000;off+=800){
+        const r=await sb.from('ecom_despesa_op')
+          .select('id,data,descricao,valor,competencia,categoria,canal,situacao,data_pagamento,comprovante_ref,origem_registro,anulado_em,criado_em')
+          .order('id',{ascending:true}).range(off,off+799);
+        if(r.error) throw r.error;
+        itens.push(...(r.data||[]));
+        if((r.data||[]).length<800) break;
+        if(off+800>=20000) throw new Error('Limite de paginação de despesas atingido.');
+      }
+      despesas=itens;
+    }catch(e){ despErro=e&&e.message||String(e); }
+    // Capital de terceiros e juros de investidores FORA desta fonte e do resultado.
+    // Bases historicas em ecom_capital_mov, ecom_credor_saldo_mov e ecom_inv_operacao intactas.
+    const d={vendasAll,vendas,despesas,despErro,ledger:[],movs:[],opsInv:[],recupItens:[]};
     this._fonteCache={t:now,d};
     return d;
   },
@@ -6258,30 +6308,29 @@ const ecomFinanceiro={
         imp+=(v.imposto_valor!=null?+v.imposto_valor:Math.round(rb*100*this.FIXOS.IMPOSTO)/100);
         luc+=+v.resultado_liquido; } });
     let cusMes=0,recInt=0; mesAll.forEach(v=>{ cusMes+=(+v.custo_total||0); recInt+=rb_(v); }); // 20-G: compras não se movem · 21-F: faturado INTEGRAL
-    // JUROS (doutrina 23/08): lançamento do ledger no mês VENCE; credor sem lançamento com
-    // dia-base vencido entra saldo x taxa sozinho — em QUALQUER mês (não só o corrente),
-    // desde que o credor JÁ EXISTIA no ledger até o fim daquele mês (mês pré-ledger não é inventado).
-    let jurosMes=0,jurosAuto=0; const lanc={};
-    (d.movs||[]).forEach(m=>{ if((m.tipo==='juro'||m.tipo==='juro_pago')&&String(m.data_mov||'').slice(0,7)===mkey){ jurosMes+=(+m.valor||0); lanc[m.credor]=true; } });
-    if(d.ledger){ const hojeK=this.mesKey(), diaHoje=new Date().getDate(), fimMes=mkey+'-31';
-      d.ledger.forEach(c=>{ const s=+c.saldo_devedor||0; if(s<=0||lanc[c.credor]) return;
-        const existia=(d.movs||[]).some(m=>m.credor===c.credor&&String(m.data_mov||'').slice(0,10)<=fimMes);
-        if(!existia) return;
-        const db=(this.FIXOS.DIA_BASE[c.credor]!=null)?this.FIXOS.DIA_BASE[c.credor]:5;
-        const vencido=(mkey<hojeK)||(mkey===hojeK&&diaHoje>=db);
-        if(vencido){ const tx=(this.FIXOS.TAXA_CREDOR[c.credor]!=null)?this.FIXOS.TAXA_CREDOR[c.credor]:0.10; jurosMes+=s*tx; jurosAuto+=s*tx; } }); }
-    // BUILD 2026-09-28-A: juro das operacoes com investidor (devido - aporte) no MES DO APORTE (decisao Igor 27/09); anuladas ja vem fora
-    let jurosOps=0; (d.opsInv||[]).forEach(o=>{ if(String(o.data_aporte||'').slice(0,7)===mkey) jurosOps+=(+o.valor_devido||0)-(+o.valor_aporte||0); });
-    jurosOps=Math.round(jurosOps*100)/100; jurosMes+=jurosOps;
-    let despOpMes=0,despOpItens=null;
-    if(d.despesas){ despOpItens=d.despesas.filter(x=>String(x.data||'').slice(0,7)===mkey); despOpMes=despOpItens.reduce((s,x)=>s+(+x.valor||0),0); }
-    const lucOp=luc-perdas-jurosMes-despOpMes;      // 21-D/E: perdas, juros e despesas op debitam
-    const lucReal=lucOp+col;                        // 21-D: LUCRO REAL = operacional + colchão
-    const margem=recF>0?(luc/recF*100):null;        // margem OPERACIONAL (sem sinistro)
-    const despTot=tax+cusMes+imp+perdas+jurosMes+despOpMes; // colchão FORA (21-B)
-    return {mkey,n,nF,nPend:n-nF,nInt:mesAll.length,rec,recInt,recF,tax,cusMes,imp,col,luc,
+    // FIN-BAL01: juros somente se lancados manualmente em ecom_despesa_op,
+    // por competencia; NUNCA inferir juros por saldo, taxa, investidor ou vencimento.
+    const despOpItens=(d.despesas||[]).filter(x=>!x.anulado_em &&
+      x.origem_registro==='manual_v1' && x.competencia &&
+      String(x.competencia).slice(0,7)===mkey && ['paga','a_pagar'].includes(x.situacao));
+    const despOpMes=despOpItens.reduce((a,x)=>a+Number(x.valor||0),0);
+    const jurosMes=despOpItens.filter(x=>x.categoria==='juros_encargos').reduce((a,x)=>a+Number(x.valor||0),0);
+    const jurosAuto=0,jurosOps=0;
+    const despPagas=despOpItens.filter(x=>x.situacao==='paga').reduce((a,x)=>a+Number(x.valor||0),0);
+    const despAPagar=despOpMes-despPagas;
+    const despSemComprovante=despOpItens.filter(x=>!String(x.comprovante_ref||'').trim()).length;
+    const despesasLegado=(d.despesas||[]).filter(x=>!x.anulado_em && !x.origem_registro).length;
+    // Compatibilidade do antigo nucleo: lucro por venda ainda inclui provisao historica
+    // de 4% e colchao. Aqui apenas DEVOLVE o colchao gerencial e debita despesas MANUAIS.
+    // Nao afirmar que o resultado seja lucro real ate conciliar MP/PGDAS/retornos.
+    const lucOp=luc-perdas-despOpMes;
+    const lucReal=lucOp+col;
+    const margem=recF>0?luc/recF*100:null;
+    const despTot=tax+cus+imp+perdas+despOpMes; // custo SOMENTE das vendas com margem completa, nao estoque adquirido
+    return {mkey,n,nF,nPend:n-nF,nInt:mesAll.length,rec,recInt,recF,tax,cus,cusMes,imp,col,luc,
       perdas,perdasPend,ocDev,ocApr,ocOut,devQ:ocDev,devV,aprQ:ocApr,aprV,
-      jurosMes,jurosAuto,jurosOps,despOpMes,despOpItens,lucOp,lucReal,margem,despTot,mesOc,mesV};
+      jurosMes,jurosAuto,jurosOps,despOpMes,despOpItens,despPagas,despAPagar,
+      despSemComprovante,despesasLegado,lucOp,lucReal,margem,despTot,mesOc,mesV};
   },
   // BUILD 2026-08-26-N: creditos previstos pelo MP, dia a dia (Parte A do quadrante Conta MP — decisao Igor 28/08).
   // Fonte: o MESMO d.vendas do Termometro. Usa data_liberacao_mp (promessa do MP gravada pela ml-orders) e valor_recebido_ml (liquido).
@@ -6345,146 +6394,78 @@ const ecomFinanceiro={
     return {preso,recMP,devCusto};
   },
   // ===== TERMÔMETRO · balancete do mês — renderiza o NÚCLEO (23-A) =====
-  async termometro(){
+  async termometro(mkey,dFornecido,shoFornecido){
     const box=this._g('fn-termometro'); if(!box) return;
+    const F=v=>this.fmt(v), r2=v=>Math.round((v+Number.EPSILON)*100)/100;
+    const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
     try{
-      const d=await this.fonte(true);              // pós-gravação sempre fresco (fura o cache)
-      const mkey=this.mesKey();
-      const lbl=this._g('fn-termo-mes'); if(lbl) lbl.textContent=this.mesNomeK(mkey);
-      const c=this.calcMes(d,mkey), cap=this.capitalBase(d);
-      try{ this.renderCreditos(d); }catch(e){ const cb=this._g('fn-creditos'); if(cb) cb.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; } // BUILD 2026-08-26-N
-      this.renderMpSaldo(); // BUILD 2026-08-26-O (assincrono, nao bloqueia o Termometro)
-      const {n,nF,rec,recF,tax,cusMes,imp,col,perdas,perdasPend,ocDev,ocApr,ocOut,jurosMes,jurosAuto,despOpMes,despOpItens,lucOp,lucReal,margem,despTot,mesOc}=c;
-      const pend=c.nPend, despOp=(d.despesas===null)?null:despOpItens;
-      const {preso,recMP,devCusto}=cap;
-      const itensExt=d.recupItens||[], extSum=itensExt.reduce((s2,i)=>s2+(+i.valor||0),0);
-      const ledger=d.ledger, luc=c.luc;
-      const all=d.vendas, hojeIso=new Date().toISOString(), now=new Date();
-      const TAXA_CREDOR=this.FIXOS.TAXA_CREDOR, CUSTOS_FIXOS_MES=this.FIXOS.CUSTOS_FIXOS_MES;
-      // medianas informativas (base inteira, sem ocorrência, já liberadas)
-      const dias=all.filter(v=>!v.ocorrencia&&v.data_entrega&&v.data_liberacao_mp&&v.data_liberacao_mp<=hojeIso)
-        .map(v=>(new Date(v.data_liberacao_mp)-new Date(v.data_entrega))/86400000).filter(x=>x>=0).sort((a,b)=>a-b);
-      const medLib=dias.length?(dias.length%2?dias[(dias.length-1)/2]:(dias[dias.length/2-1]+dias[dias.length/2])/2):null;
-      // degradação VISÍVEL (23-A): fonte parcial nunca cala — número subestimado se declara
-      const degr=[]; if(d.movs===null) degr.push('ledger de juros'); if(d.despesas===null) degr.push('despesas operacionais'); if(d.recupItens===null) degr.push('itens a recuperar'); if(d.opsInv===null) degr.push('operações com investidor (SQL 25)');
-      const degrHtml=degr.length?'<div style="padding:7px 13px;background:#241c08;font-size:11px;color:var(--eamber)">\u26a0 Fonte parcial nesta leitura: '+degr.join(' \u00b7 ')+' indispon\u00edvel \u2014 valores podem estar subestimados. Recarregue.</div>':'';
-      const mp=recF-tax, F=this.fmt, F0=this.fmt0;
-      const line=(k,v2,bg,kc)=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 13px;background:'+(bg||'var(--epanel)')+'"><span style="font-size:12.5px'+(kc?';color:'+kc:'')+'">'+k+'</span><span style="font-family:var(--emono);font-size:12.5px;white-space:nowrap">'+v2+'</span></div>';
-      // BUILD 2026-08-19-A: lucro real do mes = OPERACIONAL - PERDAS (item 3 do Painel)
-      // BUILD 2026-08-20-D: juros dos credores debitam o lucro real (custo operacional por decisao Igor 20/08)
-      // BUILD 2026-08-21-D (Igor 21/08): RESULTADO em 4 linhas — Lucro operacional (Receitas x Despesas,
-      // colchao deduzido por venda) -> (+) Colchao -> LUCRO REAL DO MES = operacional + colchao -> Margem media
-      const tot='<div style="display:flex;justify-content:space-between;align-items:center;padding:13px;background:#1a2740"><span style="font-weight:700">LUCRO REAL DO MÊS</span><span style="font-family:var(--emono);font-size:19px;font-weight:700;color:'+(nF===0&&!mesOc.length?'var(--emuted2)':(lucReal>=0?'var(--eemerald)':'var(--ered)'))+'">'+(nF===0&&!mesOc.length?'—':'R$ '+F(lucReal))+'</span></div>'; // BUILD 2026-08-21-D: = operacional + colchao
-      const aviso=pend>0?'<div style="font-size:11px;color:var(--eamber);margin-top:8px">⚠ '+pend+' venda(s) do mês sem margem fechada — custos e lucro acumulados ainda parciais.</div>':'';
-      // BUILD 2026-08-03-B: cálculo da projeção "próxima semana" removido junto com o bloco (morreu nos dois lugares)
-      // BUILD 2026-08-20-B: Termometro v3 = mini balancete mensal (estrutura Igor 20/08; conteudo adicional a ditar)
-      const sec=(t,bg,c)=>'<div style="padding:7px 13px;background:'+bg+';font-size:10.5px;letter-spacing:1px;color:'+c+';font-weight:600">'+t+'</div>';
-      // BUILD 2026-08-26-Q: bloco recolhido — o resumo (summary) e a linha que importa; clique abre o detalhe. Sem mudanca de matematica.
-      const fold=(sumHtml,bodyHtml)=>'<details class="fn-fold"><summary>'+sumHtml+'</summary><div class="fn-fold-body">'+bodyHtml+'</div></details>';
-      const sline=(k,v2,bg,kc)=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 13px;background:'+(bg||'var(--epanel)')+'"><span style="font-size:12.5px'+(kc?';color:'+kc:'')+'"><span class="fn-chev">\u25b6</span> '+k+'</span><span style="font-family:var(--emono);font-size:12.5px;white-space:nowrap">'+v2+'</span></div>';
-      // BUILD 2026-08-20-C: invHtml montado APOS line/F/F0/margem (correcao TDZ)
-      let invHtml='', descT=null;
-      if(ledger===null){
-        invHtml='<div style="padding:9px 13px;background:#241c08;font-size:11.5px;color:var(--eamber)">INVESTIDORES aguardando: aplicar SQL do ledger (ecom_capital_mov + view) — o restante do Termômetro segue válido.</div>';
-      } else {
-        let devo=0,juroMes=0,capAtraso=false; const credL=[];
-        ledger.forEach(c=>{ const s=+c.saldo_devedor||0; if(s===0) return; devo+=s;
-          const tx=(TAXA_CREDOR[c.credor]!=null)?TAXA_CREDOR[c.credor]:0.10;
-          const anc=c.ancora_juro||c.ultimo_mov; const dj=anc?Math.max(0,Math.floor((now-new Date(anc+'T00:00:00'))/86400000)):0;
-          if(dj>32) capAtraso=true;
-          juroMes+=s*tx;
-          const jM=s*tx;
-          const venc=anc?(()=>{const d=new Date(anc+'T00:00:00');d.setMonth(d.getMonth()+1);return d;})():null;
-          credL.push('<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 13px;background:var(--epanel);flex-wrap:wrap;align-items:center">'
-            +'<span style="font-size:12.5px">'+c.credor+' · '+(tx*100).toFixed(0)+'%'+((this.FIXOS.LIQUIDACAO&&this.FIXOS.LIQUIDACAO[c.credor]==='saldo')?' · <span style="color:var(--eteal)">amortiza saldo</span>':'')+' · saldo <b style="font-family:var(--emono)">R$ '+F(s)+'</b></span>'
-            +'<span style="font-size:12px;color:var(--eamber);font-family:var(--emono)">juros R$ '+F(jM)+'</span>'
-            +'<span style="font-size:12px">vence <b>'+(venc?venc.toLocaleDateString('pt-BR'):'—')+'</b></span>'
-            +'<span style="display:flex;gap:6px;align-items:center"><input id="cap-pago-'+c.credor+'" class="vinput" type="text" inputmode="decimal" placeholder="'+((this.FIXOS.LIQUIDACAO&&this.FIXOS.LIQUIDACAO[c.credor]==='saldo')?'juro a amortizar R$':'valor pago R$')+'" style="width:118px;padding:5px 8px;font-size:12px"><button class="vbtn sm" style="padding:5px 10px;font-size:12px" data-cappagar="'+c.credor+'">Lançar</button></span>'
-            +'</div>'); });
-        const recup=recMP+devCusto+extSum, desc=devo-recup; descT=desc;
-        const vendaMin=(margem!=null&&margem>0)?(juroMes+CUSTOS_FIXOS_MES)/(margem/100):null;
-        const nVal=(this._invFunding||[]).length; /* BUILD 2026-08-26-Q */
-        const invSum=sline('INVESTIDORES · capital de terceiros'+(nVal?' <span style="color:var(--eamber);font-weight:700">· '+nVal+' a validar</span>':''),'CREDORES R$ '+F(devo),'var(--epanel2)','var(--emuted)');
-        invHtml=''
-          +credL.join('')
-          /* BUILD 2026-08-25-G: saldo a amortizar (credor com liquidacao em saldo) — aparece mesmo antes do 1o aporte */
-          +((this._credSaldo||[]).map(cs=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 13px;background:var(--epanel2);flex-wrap:wrap;align-items:center">'
-              +'<span style="font-size:12px;color:var(--emuted)">'+cs.credor+' · SALDO A AMORTIZAR</span>'
-              +'<span style="font-size:12px;font-family:var(--emono)">abertura R$ '+F((+cs.saldo_inicial||0)+(+cs.ajustes||0))+' · amortizado <span style="color:var(--eteal)">R$ '+F(+cs.amortizado||0)+'</span> · atual <b>R$ '+F(+cs.saldo_atual||0)+'</b></span>'
-              +'</div>').join(''))
-          +line('CREDORES','R$ '+F(devo),'#2a0d0d','var(--ered)')
-          +line('Venda mínima custo',vendaMin!=null?('R$ '+F0(vendaMin)+'/mês'):'—','#241c08','var(--eamber)')
-          +(capAtraso?'<div style="padding:7px 13px;background:#241c08;font-size:11px;color:var(--eamber)">⚠ Capitalização atrasada (&gt;32d sem lançamento de juro) — lançar movimento tipo \'juro\' no dia-base (c1 dia 05 · c2 dia 20 · c3 dia 30).</div>':'')
-          /* BUILD 2026-08-24-A: transferencias do portal aguardando o carimbo do Igor */
-          +(((this._invFunding||[]).length)?('<div style="padding:7px 13px;background:#241c08;font-size:10.5px;letter-spacing:1px;color:var(--eamber)">TRANSFERÊNCIAS DO INVESTIDOR · a validar</div>'
-            +this._invFunding.map(t=>{ const dv=+t.valor_declarado||0, vs=(t.valor_sistema==null?null:+t.valor_sistema);
-              const divg=(vs!=null&&Math.round(dv*100)!==Math.round(vs*100));
-              return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 13px;background:var(--epanel)">'
-                +'<span style="font-size:12px"><span style="color:var(--emuted)">'+(t.credor||'credor_2')+'</span> · '+String(t.data_ref).slice(8,10)+'/'+String(t.data_ref).slice(5,7)+' · declarado <b style="font-family:var(--emono)">R$ '+F(dv)+'</b>'
-                +(vs!=null?' <span style="color:var(--emuted);font-size:11px">(sistema R$ '+F(vs)+')</span>':'')
-                +(divg?' <span style="color:var(--eamber);font-size:11px">⚠ divergente</span>':'')
-                +(String(t.obs||'').indexOf('editado')>=0?' <span style="color:var(--emuted);font-size:10.5px">· editado</span>':'')
-                +'</span><span style="display:flex;gap:6px;flex:none">'
-                +'<button class="vbtn sm" style="padding:4px 10px;font-size:12px" data-invval="'+t.id+'" data-v="'+dv+'" data-d="'+t.data_ref+'" data-c="'+(t.credor||'credor_2')+'">Validar</button>'
-                +'<button class="vbtn sm" style="padding:4px 10px;font-size:12px" data-invrej="'+t.id+'" data-d="'+t.data_ref+'">Rejeitar</button>'
-                +'</span></div>'; }).join('')):'')
-          /* BUILD 2026-08-24-B: historico de validacoes dentro do bloco do credor_2 */
-          +(((this._invHist||[]).length)?('<div style="padding:7px 13px;background:var(--epanel2);font-size:10.5px;letter-spacing:1px;color:var(--emuted)">HISTÓRICO · validações do investidor</div>'
-            +this._invHist.map(h=>{ const ok=(h.status==='confirmado');
-              const dd=s=>s?String(s).slice(8,10)+'/'+String(s).slice(5,7):'—';
-              return '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 13px;background:var(--epanel)">'
-                +'<span style="font-size:11.5px;color:var(--emuted)">'+(h.credor||'credor_2')+' · '+dd(h.data_ref)+' · <b style="font-family:var(--emono);color:var(--etxt)">R$ '+F(+h.valor_declarado||0)+'</b></span>'
-                +'<span style="font-size:11px;font-family:var(--emono);color:'+(ok?'var(--eteal)':'var(--ered)')+'">'+(ok?'validada':'rejeitada')+' '+dd(h.confirmado_em)+'</span>'
-                +'</div>'; }).join('')):'')
-          +'';
-        invHtml=fold(invSum,invHtml); /* BUILD 2026-08-26-Q: INVESTIDORES recolhido; botoes continuam na delegacao do box */
+      const key=mkey||(typeof finMacro!=='undefined'&&finMacro.mes)||this.mesKey();
+      const label=this._g('fn-termo-mes'); if(label) label.textContent=this.mesNomeK(key);
+      if(key<'2026-08'){
+        box.innerHTML='<div class="fin-desp-warn">Junho e julho ficam fora da auditoria operacional por decisão da SELECTA. As receitas históricas permanecem no banco para o cálculo fiscal e RBT12 do Simples Nacional.</div>';
+        return;
       }
-      box.innerHTML=
-        '<div style="border:1px solid var(--eborder);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;gap:1px;background:var(--eborder)">'
-        +sec('RECEITAS','#08231f','var(--eteal)')
-        +line('Receita bruta · '+n+' venda(s)','R$ '+F(rec))
-        +line('Com margem fechada no Financeiro',nF+' de '+n,'var(--epanel2)')
-        +line('= RECEITAS CONSIDERADAS',nF?('R$ '+F(recF)):'—','#08231f','var(--eteal)')
-        +fold(sline('DESPESAS TOTAIS',(nF||mesOc.length)?('\u2013 R$ '+F(despTot)):'—','#2a0d0d','var(--ered)'),
-         line('Taxas do ML',nF?('– R$ '+F(tax)):'—','#241c08','var(--eamber)')
-        +line('Custo dos fornecedores',cusMes>0?('– R$ '+F(cusMes)):'—','#241c08','var(--eamber)')
-        +line('Imposto · 4% da receita',nF?('– R$ '+F(imp)):'—','#241c08','var(--eamber)')
-        +line('Custo financeiro · juros dos credores'+(jurosAuto>0?' · incl. incorrido s/ lançamento':'')+(c.jurosOps>0?' · incl. operações R$ '+F(c.jurosOps):''),jurosMes>0?('– R$ '+F(jurosMes)):'—','#241c08','var(--eamber)')
-        +'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 13px;background:#241c08"><span style="font-size:12.5px;color:var(--eamber)">Despesas operacionais <button class="vbtn sm" style="margin-left:6px;padding:2px 9px" title="lançar despesa (aluguel, passagem, luz, hospedagem...)" data-despadd="1">+</button></span><span style="font-family:var(--emono);font-size:12.5px">'+(despOp===null?'<span style="color:var(--eamber)">aplicar SQL</span>':(despOpMes>0?('– R$ '+F(despOpMes)):'—'))+'</span></div>'
-        +((despOp&&despOp.length)?despOp.map(x=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 13px 5px 26px;background:var(--epanel)"><span style="font-size:11.5px;color:var(--emuted)">'+String(x.data).slice(8,10)+'/'+String(x.data).slice(5,7)+' · '+String(x.descricao).replace(/</g,'&lt;')+' <button class="vbtn sm" style="padding:1px 7px;font-size:11px" title="anular (histórico preservado)" data-despanular="'+x.id+'" data-desc="'+String(x.descricao).replace(/"/g,'&quot;')+'">×</button></span><span style="font-family:var(--emono);font-size:11.5px">R$ '+F(+x.valor||0)+'</span></div>').join(''):'')
-        +(mesOc.length?line('Perdas do mês · '+[ocDev?ocDev+' devolu\u00e7\u00e3o(\u00f5es)':'',ocApr?ocApr+' apreens\u00e3o(\u00f5es)':'',ocOut?ocOut+' outra(s) perda(s)':''].filter(Boolean).join(' + '),(perdas>0?'\u2013 R$ '+F(perdas):'\u2014'),'#241c08','var(--ered)'):'')
-        ) /* fim DESPESAS (26-Q) */
-        +sec('RESULTADO','#1a2740','var(--emuted)')
-        +line('Lucro operacional',(nF||mesOc.length)?('<span style="color:'+(lucOp>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+F(lucOp)+'</span>'):'—','var(--epanel2)')
-        +line('(+) Colchão (reserva)',nF?('R$ '+F(col)):'—','#08231f','var(--eteal)')
-        +tot
-        +line('Margem média',margem==null?'—':F(margem)+' %')
-        +fold(sline('CAPITAL · operação inteira',(descT==null?'—':(descT>0?'<span style="color:var(--ered);font-weight:700">Descoberto R$ '+F(descT)+'</span>':'<span style="color:var(--eteal);font-weight:700">Coberto R$ '+F(-descT)+'</span>')),'var(--epanel2)','var(--emuted)'),
-         line('Capital de giro preso (custo)','R$ '+F(preso))
-        +line('A receber no Mercado Pago','R$ '+F(recMP))
-        +'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 13px;background:var(--epanel)"><span style="font-size:12.5px">Devoluções a custo <button class="vbtn sm" style="margin-left:6px" title="adicionar item por fora ao capital a recuperar" data-recupadd="1">+</button></span><span style="font-family:var(--emono);font-size:12.5px">R$ '+F(devCusto)+'</span></div>'
-        +itensExt.map(i=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 13px 7px 26px;background:var(--epanel)"><span style="font-size:12px;color:var(--emuted)">'+String(i.descricao).replace(/</g,'&lt;')+' <button class="vbtn sm" title="baixar item (histórico preservado)" data-recupbaixar="'+i.id+'">×</button></span><span style="font-family:var(--emono);font-size:12px">R$ '+F(+i.valor||0)+'</span></div>').join('')
-        +line('MP libera após entrega',medLib==null?'— (sem venda liberada medida)':'~'+Math.round(medLib)+' dia(s) · mediana')
-        ) /* fim CAPITAL (26-Q); Coberto/Descoberto vive no resumo */
-        +'' /* AUDIT-APP-13: bloco visual de investidores desativado; calculos de juros/capital mantidos */
-        +degrHtml
-        +'</div>'+aviso
-        +(perdasPend>0?'<div style="font-size:11px;color:var(--ered);margin-top:6px">\u26d4 '+perdasPend+' ocorr\u00eancia(s) do m\u00eas sem preju\u00edzo apurado — abra o Editar do Hist\u00f3rico e feche o valor l\u00edquido.</div>':'');
-      // BUILD 2026-08-03-B: projeção "Próxima semana" removida também daqui (decisão Igor 03/08 — morre nos dois lugares)
-      // BUILD 2026-08-20-I: delegacao (padrao da casa) — onclick inline em innerHTML nao dispara neste app
-      if(!box._capWired){ box._capWired=true; const self=this;
-        box.addEventListener('click',e=>{
-          const p=e.target.closest('[data-cappagar]'); if(p){ self.capPagar(p.getAttribute('data-cappagar')); return; }
-          const iv=e.target.closest('[data-invval]'); if(iv){ self.invValidar(iv.getAttribute('data-invval'), iv.getAttribute('data-v'), iv.getAttribute('data-d'), iv.getAttribute('data-c')); return; }
-          const ir=e.target.closest('[data-invrej]'); if(ir){ self.invRejeitar(ir.getAttribute('data-invrej'), ir.getAttribute('data-d')); return; }
-          if(e.target.closest('[data-recupadd]')){ self.recupAdd(); return; }
-          const b2=e.target.closest('[data-recupbaixar]'); if(b2){ self.recupBaixar(+b2.getAttribute('data-recupbaixar')); return; }
-          if(e.target.closest('[data-despadd]')){ self.despAdd(); return; }
-          const b3=e.target.closest('[data-despanular]'); if(b3){ self.despAnular(+b3.getAttribute('data-despanular'), b3.getAttribute('data-desc')||''); }
-        });
+      const d=dFornecido||await this.fonte();
+      const c=this.calcMes(d,key);
+      let shp=shoFornecido;
+      if(!shp && typeof shopeeTab!=='undefined' && typeof finMacro!=='undefined'){
+        const arr=await finMacro.vendasShopee(); shp=shopeeTab.calcMes(key,arr);
       }
-    }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro no termômetro: '+e.message+'</div>'; }
+      const s=shp||{receita:0,receitaF:0,tarifas:0,fdif:0,custos:0,imposto:0,nPend:0,nF:0,nOk:0,devV:0};
+      const okDesp=d.despesas!==null;
+      // Receita do P&L e das vendas com custos/comissoes preenchidos, em ambos canais.
+      // Vendas incompletas permanecem em alerta, NUNCA tratadas como lucro zero.
+      const receita=r2(c.recF+s.receitaF),
+        taxas=r2(c.tax+s.tarifas), freteS=r2(s.fdif),
+        cmv=r2(c.cus+s.custos),
+        impostoProvisao=r2(c.imp+s.imposto),
+        dasManual=r2(c.despOpItens.filter(x=>x.categoria==='das_simples').reduce((a,x)=>a+Number(x.valor||0),0)),
+        provisaoAplicada=dasManual>0?0:impostoProvisao,
+        perdas=r2(c.perdas),
+        despesas=r2(c.despOpMes),
+        resultado=r2(receita-taxas-freteS-cmv-provisaoAplicada-perdas-despesas),
+        pagas=r2(c.despPagas),apagar=r2(c.despAPagar);
+      const qtdPend=c.nPend+s.nPend, pendReceita=r2((c.rec-c.recF)+(s.receita-s.receitaF));
+      const naoReal='Balancete gerencial ainda sujeito à conciliação de taxas/antecipação Mercado Pago, Shopee, receitas e documentos fiscais; o DAS manual não substitui a conferência do PGDAS-D.';
+      const line=(a,b,detail)=>'<tr><td style="padding:10px 12px;border-bottom:1px solid #293650">'+a+(detail?'<div style="font-size:10px;color:#9aabc5">'+detail+'</div>':'')+'</td><td style="padding:10px 12px;text-align:right;font-family:var(--emono);white-space:nowrap;border-bottom:1px solid #293650">'+b+'</td></tr>';
+      const f=v=>'R$ '+F(v);
+      const byCat={}; for(const x of c.despOpItens){const cat=x.categoria||'outras';byCat[cat]=(byCat[cat]||0)+Number(x.valor||0);}
+      const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>line('  ↳ '+esc((typeof finDespesas!=='undefined'&&finDespesas.CATEGORIAS[k])||k),'− '+f(v))).join('');
+      const avisos=[];
+      if(!okDesp) avisos.push('Cadastro estruturado de despesas indisponível. Aplique FIN-DESPESAS-V1 antes de registrar ou homologar resultados. '+esc(d.despErro||''));
+      if(qtdPend) avisos.push(qtdPend+' item(ns) ML/Shopee com margem incompleta; receita de R$ '+F(pendReceita)+' FORA do resultado parcial.');
+      if(c.perdasPend) avisos.push(c.perdasPend+' ocorrência(s) sem perda comprovada.');
+      if(c.despSemComprovante) avisos.push(c.despSemComprovante+' despesa(s) informada(s) sem referência de comprovante.');
+      if(dasManual>0) avisos.push('DAS da competência lançado manualmente: a provisão fiscal legada foi retirada da soma para evitar duplicidade. Confira valor e competência com o PGDAS-D.');
+      else avisos.push('Sem DAS apurado da competência: utilizado valor PROVISIONADO do motor legado. Resultado ainda estimado.');
+      if(c.despesasLegado) avisos.push(c.despesasLegado+' lançamento(s) antigo(s) de despesas fora do novo balancete até classificação/comprovação; históricos preservados.');
+      box.innerHTML='<div style="background:#0c1728;border:1px solid #30405c;border-radius:12px;overflow:hidden">'
+        +'<div style="padding:13px 14px;color:#a5b4cc;font-size:11px">BALANCETE GERENCIAL MENSAL · por competência da venda, não por recebimento de caixa</div>'
+        +'<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>'
+        +line('Receitas ML · vendas com custos preenchidos',f(c.recF),'Total cadastrado não cancelado: '+f(c.rec))
+        +line('Receitas Shopee · itens com custos preenchidos',f(s.receitaF),'Total comercial válido: '+f(s.receita))
+        +line('<b>= Receita considerada</b>','<b>'+f(receita)+'</b>')
+        +line('(−) Comissões, taxas fixas e frete ML','− '+f(c.tax))
+        +line('(−) Comissões Shopee','− '+f(s.tarifas))
+        +line('(−) Frete adicional Shopee','− '+f(freteS))
+        +line('(−) Custo das mercadorias vendidas','− '+f(cmv),'Custos associados às vendas com margem completa; não é saída de caixa em compras do mês')
+        +line('(−) Tributos provisionados nos motores legados',dasManual>0?'— provisão excluída (DAS manual)':'− '+f(impostoProvisao),'ML 4% histórico; Shopee conforme motor. Provisão substituída quando o DAS da competência for informado manualmente.')
+        +(dasManual>0?line('Provisão histórica desconsiderada (informativa)',f(impostoProvisao),'DAS manual R$ '+F(dasManual)+' já incluído nas despesas manuais; não deduzir duas vezes'): '')
+        +line('(−) Perdas informadas no ML','− '+f(perdas),'Ocorrências podem exigir conciliação')
+        +line('(−) Despesas manuais do mês'+(okDesp?'':' · indisponíveis'),okDesp?'− '+f(despesas):'—','Inclui juros SOMENTE quando lançados manualmente; sem capital de terceiros automático')
+        +cats
+        +line('↳ Despesas pagas (controle informativo)',okDesp?f(pagas):'—','Já incluídas nas despesas acima — NÃO descontar de novo')
+        +line('↳ Despesas a pagar (controle informativo)',okDesp?f(apagar):'—','Reconhecidas na competência; não equivalem a saída de caixa')
+        +'<tr style="background:#12332a"><td style="padding:14px;font-weight:700">RESULTADO GERENCIAL '+(qtdPend?'PARCIAL':'ESTIMADO')+'</td><td style="padding:14px;text-align:right;white-space:nowrap" class="fin-desp-result">'+(okDesp?f(resultado):'—')+'</td></tr>'
+        +'</tbody></table></div>'
+        +'<div class="fin-desp-help">'+naoReal+' A reserva comercial de 6% foi desconsiderada do resultado gerencial, sem alterar as colunas históricas de vendas. Juros só entram pelas despesas manuais; compras para estoque não são deduzidas novamente.</div>'
+        +avisos.map(x=>'<div class="fin-desp-warn">⚠ '+x+'</div>').join('');
+      // A conta MP continua em quadrante separado e NUNCA compõe caixa efetivo deste balancete.
+      try{this.renderCreditos(d);}catch(_e){}
+      this.renderMpSaldo();
+    }catch(e){box.innerHTML='<div class="fin-desp-warn">Falha na montagem do balancete: '+esc(e.message||e)+'</div>';}
   }
+
 };
 // BUILD 2026-07-16-B: modulo ecomReputacao REMOVIDO — controle absorvido pelo semáforo da aba Vendas.
 // A view ecom_vw_vigia_reputacao NÃO foi tocada no banco (dormente); eventual DROP é decisão separada,
@@ -11571,41 +11552,133 @@ const mlCanalTermo={
 };
 window.mlCanalTermo=mlCanalTermo;
 
+// FIN-BAL01 | Registro manual de despesas, incluindo juros e encargos, por competencia.
+const finDespesas={
+  CATEGORIAS:{aluguel:'Aluguel / condominio',energia:'Energia / agua',internet:'Internet / telefone',software:'Software / assinaturas',marketing:'Marketing / publicidade',logistica_extra:'Logistica extra (nao debitada nas vendas)',embalagens:'Embalagens / insumos',contabilidade:'Contabilidade / honorarios',pessoal:'Equipe / servicos',deslocamento:'Deslocamento / viagens',tarifas_bancarias:'Tarifas bancarias adicionais',juros_encargos:'Juros / encargos financeiros',antecipacao_mp:'Antecipação Mercado Pago (valor efetivo)',das_simples:'DAS Simples Nacional da competência',tributos_outros:'Tributos nao incluidos na venda',manutencao:'Manutencao / equipamentos',outras:'Outras despesas'},
+  g:id=>document.getElementById(id),busy:false,
+  esc:s=>String(s==null?'':s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),
+  fmt:v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),
+  parse(s){s=String(s||'').trim().replace(/\s|R\$/gi,'');if(!s)return null;
+    if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+    if(!/^\d+(\.\d{1,2})?$/.test(s))return null;
+    const v=Number(s);return Number.isFinite(v)&&v>0&&v<100000000?Math.round(v*100)/100:null;},
+  hoje(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());},
+  wire(){if(this._wired)return;this._wired=true;
+    const add=this.g('fin-desp-add'),overlay=this.g('fin-desp-overlay'),form=this.g('fin-desp-form');
+    if(add)add.addEventListener('click',()=>this.open());
+    if(this.g('fin-desp-cancelar'))this.g('fin-desp-cancelar').addEventListener('click',()=>this.close());
+    if(overlay)overlay.addEventListener('click',e=>{if(e.target===overlay)this.close();});
+    if(this.g('fin-desp-situacao'))this.g('fin-desp-situacao').addEventListener('change',()=>this.situacao());
+    if(form)form.addEventListener('submit',e=>{e.preventDefault();this.salvar();});
+    const list=this.g('fin-desp-list');if(list)list.addEventListener('click',e=>{const btn=e.target.closest('[data-fin-anular]');if(btn)this.anular(Number(btn.dataset.finAnular));});
+    if(this.g('fin-desp-categoria'))this.g('fin-desp-categoria').innerHTML=Object.entries(this.CATEGORIAS).map(([k,v])=>'<option value="'+k+'">'+this.esc(v)+'</option>').join('');
+  },
+  situacao(){const paga=this.g('fin-desp-situacao').value==='paga';const box=this.g('fin-desp-pago-wrap');box.style.display=paga?'':'none';this.g('fin-desp-pagamento').required=paga;if(!paga)this.g('fin-desp-pagamento').value='';},
+  open(){this.wire();const mes=(typeof finMacro!=='undefined'&&finMacro.mes)||this.hoje().slice(0,7);
+    if(mes<'2026-08'){alert('Junho e julho estao fora da auditoria operacional. Escolha agosto/2026 ou posterior.');return;}
+    const ov=this.g('fin-desp-overlay');if(!ov)return;
+    this.g('fin-desp-form').reset();this.g('fin-desp-comp').value=mes;this.g('fin-desp-data').value=this.hoje();this.g('fin-desp-pagamento').value=this.hoje();
+    this.g('fin-desp-canal').value='geral';this.g('fin-desp-erro').textContent='';this.situacao();ov.style.display='flex';},
+  close(){const ov=this.g('fin-desp-overlay');if(ov)ov.style.display='none';},
+  async salvar(){if(this.busy)return;
+    const d=this.g('fin-desp-data').value,comp=this.g('fin-desp-comp').value,cat=this.g('fin-desp-categoria').value,
+      canal=this.g('fin-desp-canal').value,sit=this.g('fin-desp-situacao').value,
+      pago=this.g('fin-desp-pagamento').value,valor=this.parse(this.g('fin-desp-valor').value),
+      desc=this.g('fin-desp-descricao').value.trim(),doc=this.g('fin-desp-comprovante').value.trim(),erro=this.g('fin-desp-erro');
+    erro.textContent='';
+    if(!/^20\d{2}-\d{2}$/.test(comp)||comp<'2026-08'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!cat||!canal||!desc||valor==null){erro.textContent='Informe competencia, data, categoria, canal, descricao e valor valido.';return;}
+    if(sit==='paga'&&!/^\d{4}-\d{2}-\d{2}$/.test(pago)){erro.textContent='Informe a data efetiva do pagamento.';return;}
+    // Uma despesa declarada pode estar pendente de comprovante; nunca a marcar como verificada automaticamente.
+    const registro={competencia:comp+'-01',data:d,descricao:desc,valor,categoria:cat,canal,situacao:sit,
+      data_pagamento:sit==='paga'?pago:null,comprovante_ref:doc||null,origem_registro:'manual_v1'};
+    this.busy=true;this.g('fin-desp-salvar').disabled=true;
+    try{
+      const r=await sb.from('ecom_despesa_op').insert(registro);
+      if(r.error)throw r.error;
+      this.close();ecomFinanceiro._fonteCache={t:0,d:null};
+      if(typeof finMacro!=='undefined'){finMacro.mes=comp;await finMacro.load();}
+    }catch(e){erro.textContent='Nao foi possivel gravar: '+(e.message||e)+' (verifique SQL FIN-DESPESAS-V1 e permissoes RLS).';}
+    finally{this.busy=false;this.g('fin-desp-salvar').disabled=false;}
+  },
+  async anular(id){if(this.busy||!Number.isInteger(id)||id<=0)return;
+    if(!confirm('Anular lancamento #'+id+'? O historico sera preservado e a despesa sairá das somas.'))return;
+    this.busy=true;
+    try{
+      const r=await sb.from('ecom_despesa_op').update({anulado_em:new Date().toISOString()}).eq('id',id).is('anulado_em',null);
+      if(r.error)throw r.error;
+      ecomFinanceiro._fonteCache={t:0,d:null};await finMacro.load();
+    }catch(e){alert('Erro ao anular: '+(e.message||e));}
+    finally{this.busy=false;}
+  },
+  render(d,key){const el=this.g('fin-desp-list'),st=this.g('fin-desp-status'),add=this.g('fin-desp-add');if(!el)return;
+    if(key<'2026-08'){el.innerHTML='<div class="fin-desp-help">Junho/julho: apenas base fiscal e RBT12.</div>';if(add)add.disabled=true;if(st)st.textContent='';return;}
+    if(d.despesas===null){el.innerHTML='<div class="fin-desp-warn">A estrutura de despesas nao esta acessivel: execute o SQL FIN-DESPESAS-V1 antes de usar este cadastro. Nenhum valor sera presumido como zero. '+this.esc(d.despErro||'')+'</div>';if(add)add.disabled=true;return;}
+    if(add)add.disabled=false;
+    const todas=(d.despesas||[]),rows=todas.filter(x=>!x.anulado_em&&x.origem_registro==='manual_v1'&&String(x.competencia||'').slice(0,7)===key).sort((a,b)=>String(b.data).localeCompare(String(a.data))||Number(b.id)-Number(a.id));
+    const total=rows.reduce((a,x)=>a+Number(x.valor||0),0),semDoc=rows.filter(x=>!x.comprovante_ref).length,
+      legado=todas.filter(x=>!x.anulado_em&&!x.origem_registro);
+    const th='<tr><th>Data / categoria</th><th>Descricao / situacao</th><th>Valor</th><th></th></tr>';
+    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> por competencia '+key+' · '+semDoc+' sem comprovante. Um valor informado manualmente nao equivale a documento verificado.</div>'
+      +(rows.length?'<div style="overflow-x:auto"><table class="fin-desp-compact"><thead>'+th+'</thead><tbody>'+rows.map(x=>'<tr><td>'+this.esc(String(x.data||'').slice(8,10)+'/'+String(x.data||'').slice(5,7))+'<div style="color:#9aaac0">'+this.esc(this.CATEGORIAS[x.categoria]||x.categoria||'—')+'</div></td>'
+        +'<td>'+this.esc(x.descricao)+'<div style="color:#9aaac0">'+(x.situacao==='paga'?'Paga '+this.esc(x.data_pagamento||''):'A pagar')+' · '+this.esc(x.canal||'geral')+(x.comprovante_ref?' · Ref: '+this.esc(x.comprovante_ref):' · <span style="color:#facc6b">sem comprovante</span>')+'</div></td>'
+        +'<td>R$ '+this.fmt(x.valor)+'</td><td><button class="fin-desp-btn" style="padding:4px 7px" data-fin-anular="'+Number(x.id)+'" title="Anular sem apagar historico">Anular</button></td></tr>').join('')+'</tbody></table></div>':'<div class="ph">Nenhuma despesa manual nesta competencia.</div>')
+      +(legado.length?'<div class="fin-desp-warn">'+legado.length+' lancamento(s) antigo(s) sem classificacao no novo modelo, excluido(s) do resultado ate validacao. Os dados originais permanecem preservados.</div>':'');
+    if(st)st.innerHTML='<div class="fin-desp-ok">Cadastro de despesas habilitado · histórico preservado · juros 100% manuais. O DAS lançado por competência substitui a provisão histórica no balancete.</div>';
+  }
+};
+window.finDespesas=finDespesas;
+try{finDespesas.wire();}catch(e){console.error('fin despesas wire',e);}
+
 const finMacro={
-  mes:null, loaded:false, _shp:null,
+  mes:null,loaded:false,_shp:null,
   _g:id=>document.getElementById(id),
   fmt:v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),
-  mesLabel(m){ const nm=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']; const [y,mm]=m.split('-').map(Number); return nm[mm-1]+'/'+y; },
-  shift(d){ const [y,mm]=this.mes.split('-').map(Number); const x=new Date(y,mm-1+d,1); this.mes=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'); this.load(); },
-  async vendasShopee(){ if(typeof shopeeTab!=='undefined'&&shopeeTab.loaded) return shopeeTab.vendas;
-    if(this._shp) return this._shp;
-    const {data,error}=await sb.from('ecom_shopee_vendas').select('*'); if(error) throw error; this._shp=data||[]; return this._shp; },
-  async load(){
-    this.mes=this.mes||new Date().toISOString().slice(0,7);
-    const lbl=this._g('fm-mes'); if(!lbl) return; lbl.textContent=this.mesLabel(this.mes);
-    const tb=this._g('fm-canais').querySelector('tbody');
-    try{
-      const d=await ecomFinanceiro.fonte();
-      const c=ecomFinanceiro.calcMes(d,this.mes);
-      const arr=await this.vendasShopee();
-      const s=shopeeTab.calcMes(this.mes,arr);
-      const F=v=>'R$ '+this.fmt(v);
-      const totRec=c.rec+s.receita, totCons=c.lucOp+s.amortecido, colTot=c.col+s.colchao;
-      tb.innerHTML=
-        '<tr><td>🛒 Mercado Livre · receita</td><td class="n">'+F(c.rec)+'</td></tr>'
-        +'<tr><td style="padding-left:18px;color:var(--emuted)">resultado operacional · lucro real (colchão devolvido)</td><td class="n '+(c.lucOp<0?'neg':'')+'">'+F(c.lucOp)+' · '+F(c.lucReal)+'</td></tr>'
-        +'<tr><td>🛍️ Shopee · receita</td><td class="n">'+F(s.receita)+'</td></tr>'
-        +'<tr><td style="padding-left:18px;color:var(--emuted)">resultado após reserva histórica, quando aplicável</td><td class="n '+(s.amortecido<0?'neg':'')+'">'+F(s.amortecido)+'</td></tr>'
-        +'<tr class="big"><td>EMPRESA · receita</td><td class="n">'+F(totRec)+'</td></tr>'
-        +'<tr class="big"><td>EMPRESA · resultado conservador</td><td class="n '+(totCons<0?'neg':'pos')+'">'+F(totCons)+'</td></tr>'
-        +'<tr><td>Reservas históricas registradas (ambos canais)</td><td class="n">'+F(colTot)+'</td></tr>';
-      this.loaded=true;
-      try{ ecomFinanceiro.load(); }catch(e){ console.warn('razao empresa:',e.message); }
-      // AUDIT-APP-13: carregamento automatico finOps desativado; registros preservados.
-    }catch(e){ tb.innerHTML='<tr><td class="neg">Erro: '+(e.message||e)+'</td></tr>'; }
+  mesLabel(m){const nm=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];const [y,mm]=m.split('-').map(Number);return nm[mm-1]+'/'+y;},
+  shift(d){const [y,mm]=this.mes.split('-').map(Number);const x=new Date(y,mm-1+d,1);this.mes=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');this.load();},
+  async vendasShopee(){
+    // Sempre atualiza o extrato gerencial Shopee, sem cache permanente obsoleto.
+    const all=[];
+    for(let off=0;off<20000;off+=800){
+      const r=await sb.from('ecom_shopee_vendas').select('id,data_solicitacao,status,receita_bruta,comissao_valor,frete_diferenca,custo_total,liberado_carteira').order('id',{ascending:true}).range(off,off+799);
+      if(r.error)throw r.error;
+      all.push(...(r.data||[]));if((r.data||[]).length<800)break;
+      if(off+800>=20000)throw new Error('Shopee: limite de paginacao ultrapassado');
+    }
+    this._shp=all;return all;
   },
-  wire(){ const p=this._g('fm-prev'), n=this._g('fm-next');
-    if(p) p.addEventListener('click',()=>this.shift(-1)); if(n) n.addEventListener('click',()=>this.shift(1)); }
+  async load(){
+    this.mes=this.mes||ecomFinanceiro._diaLocal(new Date()).slice(0,7);
+    const lbl=this._g('fm-mes');if(!lbl)return;lbl.textContent=this.mesLabel(this.mes);
+    const tb=this._g('fm-canais').querySelector('tbody');
+    if(this.mes<'2026-08'){
+      tb.innerHTML='<tr><td colspan="2">Junho e julho foram retirados do balancete operacional. Os registros permanecem no Fiscal e na base de RBT12.</td></tr>';
+      const d={despesas:[],vendas:[]};finDespesas.render(d,this.mes);await ecomFinanceiro.termometro(this.mes);return;
+    }
+    try{
+      const [d,arr]=await Promise.all([ecomFinanceiro.fonte(true),this.vendasShopee()]);
+      const c=ecomFinanceiro.calcMes(d,this.mes),s=shopeeTab.calcMes(this.mes,arr);
+      const F=v=>'R$ '+this.fmt(v),rec=c.recF+s.receitaF,
+        mlLuc=c.luc+c.col-c.perdas,shLuc=s.lucro,
+        dasManual=c.despOpItens.filter(x=>x.categoria==='das_simples').reduce((a,x)=>a+Number(x.valor||0),0),
+        ajusteProvisao=dasManual>0?c.imp+s.imposto:0,
+        resultado=mlLuc+shLuc-c.despOpMes+ajusteProvisao,
+        pend=c.nPend+s.nPend;
+      tb.innerHTML='<tr><td>Mercado Livre · receita considerada</td><td class="n">'+F(c.recF)+'</td></tr>'
+        +'<tr><td>↳ ML · resultado gerencial antes de despesas gerais</td><td class="n">'+F(mlLuc)+'</td></tr>'
+        +'<tr><td>Shopee · receita considerada</td><td class="n">'+F(s.receitaF)+'</td></tr>'
+        +'<tr><td>↳ Shopee · resultado gerencial antes de despesas gerais</td><td class="n">'+F(shLuc)+'</td></tr>'
+        +'<tr><td>Despesas lançadas manualmente (incl. juros e DAS, se lançado)</td><td class="n">'+(d.despesas===null?'indisponível':'− '+F(c.despOpMes))+'</td></tr>'
+        +(dasManual>0?'<tr><td>Ajuste: retirar provisão de imposto já substituída por DAS manual</td><td class="n">+ '+F(ajusteProvisao)+'</td></tr>':'')
+        +'<tr class="big"><td>EMPRESA · receita considerada</td><td class="n">'+F(rec)+'</td></tr>'
+        +'<tr class="big"><td>EMPRESA · resultado gerencial parcial</td><td class="n '+(resultado<0?'neg':'pos')+'">'+(d.despesas===null?'—':F(resultado))+'</td></tr>'
+        +'<tr><td>Vendas/itens sem resultado completo</td><td class="n">'+pend+'</td></tr>';
+      const nota=this._g('fm-nota');if(nota)nota.textContent='Resultado por competência da venda; despesas manuais por competência. Juros de terceiros não são calculados automaticamente. Tributos provisórios, antecipações e taxas efetivas ainda precisam ser conciliados; não se trata de lucro contábil definitivo.';
+      finDespesas.render(d,this.mes);
+      await ecomFinanceiro.termometro(this.mes,d,s);
+      this.loaded=true;
+    }catch(e){tb.innerHTML='<tr><td class="neg">Falha ao carregar Financeiro: '+finDespesas.esc(e.message||e)+'</td></tr>';}
+  },
+  wire(){const p=this._g('fm-prev'),n=this._g('fm-next');if(p)p.addEventListener('click',()=>this.shift(-1));if(n)n.addEventListener('click',()=>this.shift(1));}
 };
 try{ finMacro.wire(); }catch(e){ console.error('finMacro wire',e); }
 window.finMacro = finMacro;
