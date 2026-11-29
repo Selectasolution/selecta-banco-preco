@@ -1,3 +1,4 @@
+<!-- BUILD 2026-11-29-FIN-MP-CARD02 | ML Relatorios: substitui KPI "Capital de giro preso" por custo real de antecipacao MP (eventos fee-release_in_advance da competencia, com cobertura de extrato); ajusta Termometro ML para resultado gerencial sem deducao de colchao historico e com taxa MP uma vez; mantem receitas pendentes fora do resultado; notas legadas atualizadas. Shopee: apresenta lucro sem reserva comercial historica no relatorio (alinha Financeiro consolidado), preservando calculos e registros originais. NENHUM SQL/Edge/cron, nenhuma tabela alterada. -->
 <!-- BUILD 2026-11-26-FIN-MP-ANT01 | Eventos fee-release_in_advance do extrato MP entram como custo financeiro real por mes da cobranca; importacao CSV por SOURCE_ID sem duplicacao; nao usar 5% de precificacao como taxa efetiva. Lançamentos manuais antigos de antecipacao MP ficam preservados e fora da soma, pendentes de conciliacao. Junho/julho fora do operacional; saldo e previsoes MP continuam removidos. Requer SQL MP-ANTEC-01 antes do index. -->
 <!-- BUILD 2026-11-26-FIN-MP-OFF | Retira exclusivamente o quadrante Conta Mercado Pago (saldo e creditos previstos) da aba Financeiro, e as consultas/assinaturas usadas por ele. Nao altera receitas, conciliacao, ML, Shopee, banco, SQL, Edge, crons ou historicos. -->
 <!-- BUILD 2026-11-26-FIN-BAL01 | Financeiro: lancamento manual por competencia, canal, categoria, pagamento e comprovante; balancete gerencial ML+Shopee com fonte e pendencias declaradas; juros de credores/investidores e juros automáticos EXCLUIDOS do Termometro, historicos intactos; junho/julho fora do operacional, preservados para Fiscal. SQL aditivo FIN-DESPESAS-V1 obrigatorio ANTES do uso do novo cadastro. -->
@@ -2602,7 +2603,7 @@
       <div class="ecard" style="border-color:var(--eteal)"><!-- BUILD 2026-09-15-E: termometro DO CANAL — resultado do ML sem as contas da empresa -->
         <h3>Termômetro do canal · <span id="mlrl-termo-mes" style="color:var(--eteal);text-transform:none;letter-spacing:0"></span></h3>
         <table class="trm" id="mlrl-termo"><tbody><tr><td class="ph">carregando…</td></tr></tbody></table>
-        <div class="hint" style="font-size:11.5px;color:var(--emuted2);margin-top:8px">Só o canal: receita, taxas, custos, imposto, perdas e colchão. Juros, fixos, investidores e capital da operação moram no 💰 Financeiro (razão da Selecta).</div>
+        <div class="hint" style="font-size:11.5px;color:var(--emuted2);margin-top:8px">Somente Mercado Livre: receitas e custos de vendas com margem completa, imposto provisionado, perdas e antecipação MP efetivamente identificada. Despesas gerais e juros manuais ficam no Financeiro. Resultado parcial até concluir as conciliações.</div>
       </div>
       </div><!-- /rlsub-termometro -->
       <div id="rlsub-historico" style="display:none">
@@ -6456,7 +6457,7 @@ const ecomFinanceiro={
         +line('↳ Despesas a pagar (controle informativo)',okDesp?f(apagar):'—','Reconhecidas na competência; não equivalem a saída de caixa')
         +'<tr style="background:#12332a"><td style="padding:14px;font-weight:700">RESULTADO GERENCIAL '+(qtdPend?'PARCIAL':'ESTIMADO')+'</td><td style="padding:14px;text-align:right;white-space:nowrap" class="fin-desp-result">'+(okDesp?f(resultado):'—')+'</td></tr>'
         +'</tbody></table></div>'
-        +'<div class="fin-desp-help">'+naoReal+' A reserva comercial de 6% foi desconsiderada do resultado gerencial, sem alterar as colunas históricas de vendas. Juros só entram pelas despesas manuais; compras para estoque não são deduzidas novamente.</div>'
+        +'<div class="fin-desp-help">'+naoReal+' Juros só entram pelas despesas manuais; compras para estoque não são deduzidas novamente. Os cálculos e registros históricos originais permanecem preservados.</div>'
         +avisos.map(x=>'<div class="fin-desp-warn">⚠ '+x+'</div>').join('');
       // Nao reintroduz o quadrante de saldo MP: consulta apenas eventos de taxa e sua cobertura.
     }catch(e){box.innerHTML='<div class="fin-desp-warn">Falha na montagem do balancete: '+esc(e.message||e)+'</div>';}
@@ -6563,9 +6564,18 @@ const ecomRelatorios={
       this.data=d.vendasAll; this.loaded=true;                       // consulta gerencial segue com a base crua
       const mkey=ecomFinanceiro.mesKey();
       const tit=this._g('rl-kpis-titulo'); if(tit) tit.textContent='Vis\u00e3o geral \u00b7 '+ecomFinanceiro.mesNomeK(mkey);
-      const c=ecomFinanceiro.calcMes(d,mkey), cap=ecomFinanceiro.capitalBase(d);
-      this.renderKpis({fat:c.rec,lucLiq:c.lucReal,margem:c.margem,devQ:c.devQ,devV:c.devV,custo:c.cusMes,
-        presoCG:cap.preso,recMP:cap.recMP,n:c.n,nPend:c.nPend,prejPend:c.perdasPend,aprQ:c.aprQ,aprV:c.aprV},false);
+      const c=ecomFinanceiro.calcMes(d,mkey);
+      // FIN-MP-CARD02: o KPI exibe somente taxa real do extrato por mes, a mesma
+      // fonte ja usada no balancete. Nao somar/descontar aqui uma segunda vez.
+      // Ausencia da fonte = indisponivel; ausencia de cobertura = valor parcial.
+      const cobertura=(typeof finMpAntecipacao!=='undefined')?finMpAntecipacao.coberturaMes(d,mkey):null;
+      // Margem mensal na mesma regua do canal: sem reserva comercial e com custo MP efetivo.
+      // A competencia da taxa MP e a data de cobranca, nao o pedido individual.
+      const margemCanal=(c.mpAntecipacao!==null&&c.recF>0)
+        ?(c.luc+c.col-c.perdas-c.mpAntecipacao)/c.recF*100:null;
+      this.renderKpis({fat:c.rec,lucLiq:c.mpAntecipacao===null?null:c.lucReal,margem:margemCanal,devQ:c.devQ,devV:c.devV,custo:c.cusMes,
+        mpCusto:c.mpAntecipacao,mpEventos:c.mpAntecipacaoQtd,mpCobertura:cobertura,
+        n:c.n,nPend:c.nPend,prejPend:c.perdasPend,aprQ:c.aprQ,aprV:c.aprV},false);
       this.renderMensal(d); this._g('rl-query-result').innerHTML='';
     }catch(e){ this._g('rl-kpis').innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
@@ -6602,11 +6612,12 @@ const ecomRelatorios={
     const prejP=a.prejPend>0?'<div style="font-size:11px;color:var(--ered);margin-top:6px">\u26d4 '+a.prejPend+' ocorr\u00eancia(s) sem preju\u00edzo apurado — feche o valor no Editar do Hist\u00f3rico (zero tamb\u00e9m \u00e9 valor).</div>':'';
     return '<div class="rp-idxrow">'
       +'<div class="rp-idx"><div class="l">Faturamento</div><div class="v">R$ '+F(a.fat)+'</div></div>'
-      +'<div class="rp-idx'+(a.lucLiq>=0?' good':' bad')+'"><div class="l">Lucro real do mês</div><div class="v">R$ '+F(a.lucLiq)+'</div></div>'
-      +'<div class="rp-idx"><div class="l">Margem ponderada (operacional)</div><div class="v">'+(a.margem==null?'—':F(a.margem)+'%')+'</div></div>'
+      +'<div class="rp-idx'+(a.lucLiq==null?'':(a.lucLiq>=0?' good':' bad'))+'"><div class="l">Resultado gerencial parcial</div><div class="v">R$ '+F(a.lucLiq)+'</div></div>'
+      +'<div class="rp-idx"><div class="l">Margem gerencial parcial do canal</div><div class="v">'+(a.margem==null?'—':F(a.margem)+'%')+'</div></div>'
       +'<div class="rp-idx'+(a.devQ?' bad':'')+'"><div class="l">Devoluções (custo preso)</div><div class="v">'+a.devQ+' · R$ '+F(a.devV)+'</div></div>'
       +'<div class="rp-idx"><div class="l">Compras do mês (fornecedores)</div><div class="v">R$ '+F(a.custo)+'</div></div>'
-      +'<div class="rp-idx bad"><div class="l">Capital de giro preso (custo)</div><div class="v">R$ '+F(a.presoCG)+'</div></div>'
+      +'<div class="rp-idx'+(a.mpCusto>0?' bad':'')+'"><div class="l">Custo de antecipações (MP)</div><div class="v">'+(a.mpCusto==null?'—':('R$ '+F(a.mpCusto)))+'</div>'
+      +'<div style="font-size:10px;color:var(--emuted);margin-top:5px">'+(a.mpCusto==null?'Extrato não disponível':((a.mpEventos||0)+' evento(s) · '+(a.mpCobertura&&a.mpCobertura.completa?'extrato do mês completo':'cobertura parcial')+(a.mpCobertura&&!a.mpCobertura.completa?' · '+String(a.mpCobertura.nota||''):'')))+'</div></div>'
       // BUILD 2026-08-20-B: card 'A receber no Mercado Pago' removido do Painel (decisao Igor 20/08) — info vive no Termometro
       +'<div class="rp-idx"><div class="l">Nº de vendas</div><div class="v">'+a.n+'</div></div>'
       +'<div class="rp-idx'+(a.aprQ?' bad':'')+'"><div class="l">Apreensões (prejuízo)</div><div class="v">'+a.aprQ+' · R$ '+F(a.aprV)+'</div></div>'
@@ -11433,8 +11444,8 @@ const shopeeTab={
       const F=this.fmt;
       kp.innerHTML='<div class="rp-idxrow">'
         +card('Faturamento','R$ '+F(receita))
-        +card('Resultado do mês (reserva histórica se houver)','R$ '+F(amortecido),amortecido>=0?' good':' bad')
-        +card('Margem s/ receita (após reserva histórica)',receita>0?(amortecido/receita*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—')
+        +card('Resultado gerencial do canal','R$ '+F(lucro),lucro>=0?' good':' bad')
+        +card('Margem gerencial s/ receita',receita>0?(lucro/receita*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—')
         +card('Devoluções (custo preso)',c.nDev+' · R$ '+F(c.devV),c.nDev?' bad':'')
         +card('Custo das mercadorias (mês)','R$ '+F(custos))
         +card('Preso no escrow (líquido)','R$ '+F(presoK),' bad')
@@ -11449,10 +11460,8 @@ const shopeeTab={
       +'<tr><td>(−) Frete além do subsídio</td><td class="n">'+F(fdif)+'</td></tr>'
       +'<tr><td>(−) Custo das mercadorias</td><td class="n">'+F(custos)+'</td></tr>'
       +'<tr><td>(−) Imposto ('+IMPOSTO_PCT+'% · régua do razão)</td><td class="n">'+F(imposto)+'</td></tr>'
-      +'<tr><td>Lucro da operação (antes de reserva histórica)</td><td class="n '+(lucro<0?'neg':'')+'">'+F(lucro)+'</td></tr>'
-      +(colchao>0?'<tr><td>(−) Reserva histórica ('+COLCHAO_PCT+'% somente das vendas anteriores a 15/11/2026)</td><td class="n">'+F(colchao)+'</td></tr>':'')
-      +'<tr class="big"><td>RESULTADO APÓS RESERVA HISTÓRICA · SHOPEE</td><td class="n '+(amortecido<0?'neg':'pos')+'">'+F(amortecido)+'</td></tr>'
-      +'<tr><td>Margem média s/ receita (após reserva histórica)</td><td class="n">'+(receita>0?(amortecido/receita*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—')+'</td></tr>';
+      +'<tr class="big"><td>RESULTADO GERENCIAL · SHOPEE</td><td class="n '+(lucro<0?'neg':'pos')+'">'+F(lucro)+'</td></tr>'
+      +'<tr><td>Margem gerencial s/ receita</td><td class="n">'+(receita>0?(lucro/receita*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—')+'</td></tr>';
     const nota=this._g('shp-rl-nota');
     nota.textContent=(nCanc||nDev)
       ?('Fora do resultado: '+nCanc+' cancelado(s), '+nDev+' devolvido(s). Convenção v1: devolvido sai do mês inteiro (custo e receita) — mais duro que o razão ML, por desenho.')
@@ -11532,16 +11541,24 @@ const mlCanalTermo={
       const lbl=this._g('mlrl-termo-mes'); if(lbl) lbl.textContent=ecomFinanceiro.mesNomeK(mkey);
       const c=ecomFinanceiro.calcMes(d,mkey);
       const F=v=>'R$ '+this.fmt(v);
-      const resCanal=c.luc-c.perdas, comColchao=resCanal+c.col;
+      const mpDisponivel=c.mpAntecipacao!==null;
+      // Mesma base do Financeiro: SOMENTE vendas com custo e taxas completos.
+      // O motor do banco historico deduz reserva comercial da venda, que aqui
+      // e neutralizada na memoria (c.col). Nenhum UPDATE em coluna GENERATED.
+      // Antecipacao efetiva: mesma soma c.mpAntecipacao do balancete, UMA vez.
+      const resCanal=c.luc+c.col-c.perdas-(c.mpAntecipacao||0);
+      const cobertura=(typeof finMpAntecipacao!=='undefined')?finMpAntecipacao.coberturaMes(d,mkey):null;
       box.querySelector('tbody').innerHTML=
-        '<tr><td>Pedidos do mês (fechados/total)</td><td class="n">'+c.nF+' / '+c.n+'</td></tr>'
-        +'<tr><td>Receita (vendas válidas)</td><td class="n">'+F(c.rec)+'</td></tr>'
+        '<tr><td>Pedidos do mês (com resultado/total)</td><td class="n">'+c.nF+' / '+c.n+'</td></tr>'
+        +'<tr><td>Receita das vendas com custos completos</td><td class="n">'+F(c.recF)+'</td></tr>'
+        +(c.nPend?'<tr><td>Receita pendente de custos (fora do resultado)</td><td class="n">'+F(c.rec-c.recF)+'</td></tr>':'')
         +'<tr><td>(−) Taxas ML (comissão+fixa+frete)</td><td class="n">'+F(c.tax)+'</td></tr>'
-        +'<tr><td>(−) Custo das mercadorias (mês)</td><td class="n">'+F(c.cusMes)+'</td></tr>'
-        +'<tr><td>(−) Imposto (régua do razão)</td><td class="n">'+F(c.imp)+'</td></tr>'
+        +'<tr><td>(−) Custo das mercadorias vendidas</td><td class="n">'+F(c.cus)+'</td></tr>'
+        +'<tr><td>(−) Imposto PROVISIONADO (régua histórica)</td><td class="n">'+F(c.imp)+'</td></tr>'
         +'<tr><td>(−) Perdas do canal (devolução/apreensão/sinistro)</td><td class="n">'+F(c.perdas)+'</td></tr>'
-        +'<tr class="big"><td>RESULTADO DO CANAL (colchão retido)</td><td class="n '+(resCanal<0?'neg':'pos')+'">'+F(resCanal)+'</td></tr>'
-        +'<tr><td>Colchão retido no mês · com colchão devolvido</td><td class="n">'+F(c.col)+' · '+F(comColchao)+'</td></tr>';
+        +'<tr><td>(−) Custo efetivo de antecipação MP</td><td class="n">'+(mpDisponivel?F(c.mpAntecipacao):'— indisponível')+'</td></tr>'
+        +'<tr class="big"><td>RESULTADO GERENCIAL DO CANAL · PARCIAL</td><td class="n '+(resCanal<0?'neg':'pos')+'">'+(mpDisponivel?F(resCanal):'— aguardando extrato')+'</td></tr>'
+        +(cobertura&&!cobertura.completa?'<tr><td colspan="2" style="font-size:11px;color:var(--eamber)">⚠ Antecipação MP: '+String(cobertura.nota||'cobertura incompleta')+'. Valor parcial, não presumir taxa zero nos dias sem extrato.</td></tr>':'');
     }catch(e){ box.querySelector('tbody').innerHTML='<tr><td class="neg">Erro: '+(e.message||e)+'</td></tr>'; }
   }
 };
