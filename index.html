@@ -1,3 +1,4 @@
+<!-- BUILD 2026-11-26-FIN-MP-ANT01 | Eventos fee-release_in_advance do extrato MP entram como custo financeiro real por mes da cobranca; importacao CSV por SOURCE_ID sem duplicacao; nao usar 5% de precificacao como taxa efetiva. Lançamentos manuais antigos de antecipacao MP ficam preservados e fora da soma, pendentes de conciliacao. Junho/julho fora do operacional; saldo e previsoes MP continuam removidos. Requer SQL MP-ANTEC-01 antes do index. -->
 <!-- BUILD 2026-11-26-FIN-MP-OFF | Retira exclusivamente o quadrante Conta Mercado Pago (saldo e creditos previstos) da aba Financeiro, e as consultas/assinaturas usadas por ele. Nao altera receitas, conciliacao, ML, Shopee, banco, SQL, Edge, crons ou historicos. -->
 <!-- BUILD 2026-11-26-FIN-BAL01 | Financeiro: lancamento manual por competencia, canal, categoria, pagamento e comprovante; balancete gerencial ML+Shopee com fonte e pendencias declaradas; juros de credores/investidores e juros automáticos EXCLUIDOS do Termometro, historicos intactos; junho/julho fora do operacional, preservados para Fiscal. SQL aditivo FIN-DESPESAS-V1 obrigatorio ANTES do uso do novo cadastro. -->
 <!-- BUILD 2026-11-17-INV-OFF | AUDIT-APP-13: desativa UI Investidor e bloco visual legado, remove carregamentos exclusivos; preserva ledger/juros, capital, operacoes, cobrancas, ecom_mp_saldo, ml-orders/ml-market, fiscais e historicos. Zero SQL/Edge/cron. -->
@@ -2855,7 +2856,7 @@
     <div class="vd-messel"><button id="fm-prev">‹</button><span class="vd-mes" id="fm-mes">—</span><button id="fm-next">›</button></div>
     <h3>Canais · competência do mês</h3>
     <table class="trm" id="fm-canais"><tbody><tr><td class="ph">carregando…</td></tr></tbody></table>
-    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Balancete gerencial dos dois canais com despesas reais informadas manualmente, inclusive juros. Sem juros automáticos nem saldos de capital de terceiros. Apuração fiscal e recebimentos ainda exigem conciliação.</div>
+    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Balancete gerencial dos dois canais com despesas manuais e taxas efetivas de antecipação MP importadas do extrato. Juros externos manuais. Sem saldo ou recebíveis MP. Apuração fiscal ainda sujeita a conciliação.</div>
   </div>
 <style id="fin-desp-v1-css">
 #tab-financeiro .fin-desp-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
@@ -2885,8 +2886,19 @@
         <div id="fn-termometro"><div class="ph">carregando…</div></div>
       </div>
       <div class="ecard" style="margin-top:16px;border-color:var(--eteal)">
-        <div class="fin-desp-toolbar"><div><h3 style="margin:0">Despesas reais da loja</h3><div class="fin-desp-help">Lance manualmente custos operacionais e juros por competência. Não repita custos de produtos, tarifas ML/Shopee ou impostos já incluídos no balancete.</div></div><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
+        <div class="fin-desp-toolbar"><div><h3 style="margin:0">Despesas reais da loja</h3><div class="fin-desp-help">Lance manualmente custos operacionais e juros por competência. Não repita custos de produtos, tarifas ML/Shopee ou antecipação MP importada automaticamente; juros externos são manuais.</div></div><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
         <div id="fin-desp-status"></div><div id="fin-desp-list"><div class="ph">Selecione um mês no Financeiro.</div></div>
+        <div id="fin-mp-antec-painel" style="margin-top:14px;border-top:1px solid #2e4558;padding-top:13px">
+          <div class="fin-desp-toolbar"><div><strong style="color:#91eac9;font-size:12.5px">Antecipação Mercado Pago · despesas efetivas</strong>
+            <div class="fin-desp-help">Taxas do extrato MP por mês da cobrança. Sem saldo ou créditos previstos; não lance novamente como despesa manual.</div></div>
+            <button type="button" id="fin-mp-extrato-selecionar" class="fin-desp-btn">Importar extrato MP (CSV)</button>
+          </div>
+          <input id="fin-mp-extrato-arquivo" type="file" accept=".csv,text/csv" style="display:none">
+          <div id="fin-mp-extrato-status" class="fin-desp-help" aria-live="polite"></div>
+          <div id="fin-mp-extrato-preview" class="fin-desp-help"></div>
+          <button id="fin-mp-extrato-confirmar" type="button" class="fin-desp-btn" style="display:none;margin-top:9px">Confirmar importação das taxas</button>
+          <div id="fin-mp-extrato-mes" class="fin-desp-help" style="margin-top:8px"></div>
+        </div>
       </div>
       <!-- BUILD 2026-08-26-M: quadrante "Por mes (competencia)" MOVIDO para o Historico (decisao Igor 28/08) -->
       </div><!-- /fin-empresa-body -->
@@ -6278,9 +6290,33 @@ const ecomFinanceiro={
       }
       despesas=itens;
     }catch(e){ despErro=e&&e.message||String(e); }
+    // Eventos auditados de antecipacao MP: fonte EXCLUSIVA das taxas efetivas.
+    // Nenhum saldo, previsao de recebimento ou cobranca por percentual presumido.
+    let mpAntecipacoes=null,mpCoberturas=null,mpErro=null;
+    try{
+      const ev=[];
+      for(let off=0;off<20000;off+=800){
+        const q=await sb.from('ecom_mp_antecipacao_eventos')
+          .select('source_id,ocorrido_em,competencia,valor,arquivo_origem')
+          .order('source_id',{ascending:true}).range(off,off+799);
+        if(q.error)throw q.error;
+        ev.push(...(q.data||[]));if((q.data||[]).length<800)break;
+        if(off+800>=20000)throw new Error('Limite de paginacao de eventos MP alcançado');
+      }
+      const cob=[];
+      for(let off=0;off<5000;off+=800){
+        const q=await sb.from('ecom_mp_extrato_cobertura')
+          .select('arquivo_origem,periodo_ini,periodo_fim,qtd_taxas_identificadas')
+          .order('periodo_fim',{ascending:false}).range(off,off+799);
+        if(q.error)throw q.error;
+        cob.push(...(q.data||[]));if((q.data||[]).length<800)break;
+        if(off+800>=5000)throw new Error('Limite de extratos MP alcançado');
+      }
+      mpAntecipacoes=ev;mpCoberturas=cob;
+    }catch(e){mpErro=e&&e.message||String(e);}
     // Capital de terceiros e juros de investidores FORA desta fonte e do resultado.
     // Bases historicas em ecom_capital_mov, ecom_credor_saldo_mov e ecom_inv_operacao intactas.
-    const d={vendasAll,vendas,despesas,despErro,ledger:[],movs:[],opsInv:[],recupItens:[]};
+    const d={vendasAll,vendas,despesas,despErro,mpAntecipacoes,mpCoberturas,mpErro,ledger:[],movs:[],opsInv:[],recupItens:[]};
     this._fonteCache={t:now,d};
     return d;
   },
@@ -6305,10 +6341,20 @@ const ecomFinanceiro={
     let cusMes=0,recInt=0; mesAll.forEach(v=>{ cusMes+=(+v.custo_total||0); recInt+=rb_(v); }); // 20-G: compras não se movem · 21-F: faturado INTEGRAL
     // FIN-BAL01: juros somente se lancados manualmente em ecom_despesa_op,
     // por competencia; NUNCA inferir juros por saldo, taxa, investidor ou vencimento.
-    const despOpItens=(d.despesas||[]).filter(x=>!x.anulado_em &&
+    const todasDespesasManuais=(d.despesas||[]).filter(x=>!x.anulado_em &&
       x.origem_registro==='manual_v1' && x.competencia &&
       String(x.competencia).slice(0,7)===mkey && ['paga','a_pagar'].includes(x.situacao));
+    // FIN-MP-ANT01: antecipacao MP tem fonte unica (evento do extrato), nunca manual.
+    // Registros manuais antigos dessa categoria sao PRESERVADOS, mas ficam em alerta
+    // e fora da soma ate conferirmos se repetem o custo MP do extrato.
+    const mpManuaisPendentes=todasDespesasManuais.filter(x=>x.categoria==='antecipacao_mp');
+    const despOpItens=todasDespesasManuais.filter(x=>x.categoria!=='antecipacao_mp');
     const despOpMes=despOpItens.reduce((a,x)=>a+Number(x.valor||0),0);
+    const mpAntecipacao=d.mpAntecipacoes===null?null:(d.mpAntecipacoes||[])
+      .filter(x=>String(x.competencia||'').slice(0,7)===mkey)
+      .reduce((a,x)=>a+Number(x.valor||0),0);
+    const mpAntecipacaoQtd=d.mpAntecipacoes===null?null:(d.mpAntecipacoes||[])
+      .filter(x=>String(x.competencia||'').slice(0,7)===mkey).length;
     const jurosMes=despOpItens.filter(x=>x.categoria==='juros_encargos').reduce((a,x)=>a+Number(x.valor||0),0);
     const jurosAuto=0,jurosOps=0;
     const despPagas=despOpItens.filter(x=>x.situacao==='paga').reduce((a,x)=>a+Number(x.valor||0),0);
@@ -6318,13 +6364,13 @@ const ecomFinanceiro={
     // Compatibilidade do antigo nucleo: lucro por venda ainda inclui provisao historica
     // de 4% e colchao. Aqui apenas DEVOLVE o colchao gerencial e debita despesas MANUAIS.
     // Nao afirmar que o resultado seja lucro real ate conciliar MP/PGDAS/retornos.
-    const lucOp=luc-perdas-despOpMes;
+    const lucOp=luc-perdas-despOpMes-(mpAntecipacao||0);
     const lucReal=lucOp+col;
     const margem=recF>0?luc/recF*100:null;
-    const despTot=tax+cus+imp+perdas+despOpMes; // custo SOMENTE das vendas com margem completa, nao estoque adquirido
+    const despTot=tax+cus+imp+perdas+despOpMes+(mpAntecipacao||0); // custo SOMENTE das vendas com margem completa, nao estoque adquirido
     return {mkey,n,nF,nPend:n-nF,nInt:mesAll.length,rec,recInt,recF,tax,cus,cusMes,imp,col,luc,
       perdas,perdasPend,ocDev,ocApr,ocOut,devQ:ocDev,devV,aprQ:ocApr,aprV,
-      jurosMes,jurosAuto,jurosOps,despOpMes,despOpItens,despPagas,despAPagar,
+      jurosMes,jurosAuto,jurosOps,despOpMes,despOpItens,despPagas,despAPagar,mpAntecipacao,mpAntecipacaoQtd,mpManuaisPendentes,
       despSemComprovante,despesasLegado,lucOp,lucReal,margem,despTot,mesOc,mesV};
   },
   // Data local mantida para as demais rotinas do Financeiro e do calendario.
@@ -6367,10 +6413,11 @@ const ecomFinanceiro={
         provisaoAplicada=dasManual>0?0:impostoProvisao,
         perdas=r2(c.perdas),
         despesas=r2(c.despOpMes),
-        resultado=r2(receita-taxas-freteS-cmv-provisaoAplicada-perdas-despesas),
+        mpCusto=r2(c.mpAntecipacao||0),
+        resultado=r2(receita-taxas-freteS-cmv-provisaoAplicada-perdas-despesas-mpCusto),
         pagas=r2(c.despPagas),apagar=r2(c.despAPagar);
       const qtdPend=c.nPend+s.nPend, pendReceita=r2((c.rec-c.recF)+(s.receita-s.receitaF));
-      const naoReal='Balancete gerencial ainda sujeito à conciliação de taxas/antecipação Mercado Pago, Shopee, receitas e documentos fiscais; o DAS manual não substitui a conferência do PGDAS-D.';
+      const naoReal='Balancete gerencial por competencia das vendas. Antecipacao MP por data da cobranca no extrato. Nao equivale a demonstracao de caixa nem ao balancete contabil; receitas, Shopee e tributos ainda exigem conciliacao.';
       const line=(a,b,detail)=>'<tr><td style="padding:10px 12px;border-bottom:1px solid #293650">'+a+(detail?'<div style="font-size:10px;color:#9aabc5">'+detail+'</div>':'')+'</td><td style="padding:10px 12px;text-align:right;font-family:var(--emono);white-space:nowrap;border-bottom:1px solid #293650">'+b+'</td></tr>';
       const f=v=>'R$ '+F(v);
       const byCat={}; for(const x of c.despOpItens){const cat=x.categoria||'outras';byCat[cat]=(byCat[cat]||0)+Number(x.valor||0);}
@@ -6383,6 +6430,12 @@ const ecomFinanceiro={
       if(dasManual>0) avisos.push('DAS da competência lançado manualmente: a provisão fiscal legada foi retirada da soma para evitar duplicidade. Confira valor e competência com o PGDAS-D.');
       else avisos.push('Sem DAS apurado da competência: utilizado valor PROVISIONADO do motor legado. Resultado ainda estimado.');
       if(c.despesasLegado) avisos.push(c.despesasLegado+' lançamento(s) antigo(s) de despesas fora do novo balancete até classificação/comprovação; históricos preservados.');
+      if(d.mpAntecipacoes===null) avisos.push('Eventos de antecipação MP indisponíveis: '+esc(d.mpErro||'execute o SQL MP-ANTEC-01')+'. Resultado NÃO homologado.');
+      else {
+        const cob=finMpAntecipacao.coberturaMes(d,key);
+        if(!cob.completa) avisos.push('Antecipação MP com cobertura INCOMPLETA: '+esc(cob.nota)+'. NÃO presumir taxa zero nos dias ausentes.');
+      }
+      if(c.mpManuaisPendentes.length) avisos.push(c.mpManuaisPendentes.length+' lançamento(s) MANUAIS antigos de antecipação MP preservados, mas EXCLUÍDOS da soma para evitar duplicidade. Revisar documentalmente.');
       box.innerHTML='<div style="background:#0c1728;border:1px solid #30405c;border-radius:12px;overflow:hidden">'
         +'<div style="padding:13px 14px;color:#a5b4cc;font-size:11px">BALANCETE GERENCIAL MENSAL · por competência da venda, não por recebimento de caixa</div>'
         +'<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>'
@@ -6390,13 +6443,14 @@ const ecomFinanceiro={
         +line('Receitas Shopee · itens com custos preenchidos',f(s.receitaF),'Total comercial válido: '+f(s.receita))
         +line('<b>= Receita considerada</b>','<b>'+f(receita)+'</b>')
         +line('(−) Comissões, taxas fixas e frete ML','− '+f(c.tax))
+        +line('(−) Antecipação MP · taxa efetiva do extrato',d.mpAntecipacoes===null?'— indisponível':'− '+f(mpCusto),'Eventos fee-release_in_advance por mês de COBRANÇA; '+(c.mpAntecipacaoQtd==null?'sem fonte':c.mpAntecipacaoQtd+' evento(s)')+'; não descontar novamente reserva_for_debt_payment')
         +line('(−) Comissões Shopee','− '+f(s.tarifas))
         +line('(−) Frete adicional Shopee','− '+f(freteS))
         +line('(−) Custo das mercadorias vendidas','− '+f(cmv),'Custos associados às vendas com margem completa; não é saída de caixa em compras do mês')
         +line('(−) Tributos provisionados nos motores legados',dasManual>0?'— provisão excluída (DAS manual)':'− '+f(impostoProvisao),'ML 4% histórico; Shopee conforme motor. Provisão substituída quando o DAS da competência for informado manualmente.')
         +(dasManual>0?line('Provisão histórica desconsiderada (informativa)',f(impostoProvisao),'DAS manual R$ '+F(dasManual)+' já incluído nas despesas manuais; não deduzir duas vezes'): '')
         +line('(−) Perdas informadas no ML','− '+f(perdas),'Ocorrências podem exigir conciliação')
-        +line('(−) Despesas manuais do mês'+(okDesp?'':' · indisponíveis'),okDesp?'− '+f(despesas):'—','Inclui juros SOMENTE quando lançados manualmente; sem capital de terceiros automático')
+        +line('(−) Despesas manuais do mês'+(okDesp?'':' · indisponíveis'),okDesp?'− '+f(despesas):'—','Inclui juros de terceiros SOMENTE quando lançados manualmente; MP automático separado')
         +cats
         +line('↳ Despesas pagas (controle informativo)',okDesp?f(pagas):'—','Já incluídas nas despesas acima — NÃO descontar de novo')
         +line('↳ Despesas a pagar (controle informativo)',okDesp?f(apagar):'—','Reconhecidas na competência; não equivalem a saída de caixa')
@@ -6404,7 +6458,7 @@ const ecomFinanceiro={
         +'</tbody></table></div>'
         +'<div class="fin-desp-help">'+naoReal+' A reserva comercial de 6% foi desconsiderada do resultado gerencial, sem alterar as colunas históricas de vendas. Juros só entram pelas despesas manuais; compras para estoque não são deduzidas novamente.</div>'
         +avisos.map(x=>'<div class="fin-desp-warn">⚠ '+x+'</div>').join('');
-      // Sem quadrante MP: o balancete nao faz consultas adicionais de saldo ou previsoes.
+      // Nao reintroduz o quadrante de saldo MP: consulta apenas eventos de taxa e sua cobertura.
     }catch(e){box.innerHTML='<div class="fin-desp-warn">Falha na montagem do balancete: '+esc(e.message||e)+'</div>';}
   }
 
@@ -11495,7 +11549,7 @@ window.mlCanalTermo=mlCanalTermo;
 
 // FIN-BAL01 | Registro manual de despesas, incluindo juros e encargos, por competencia.
 const finDespesas={
-  CATEGORIAS:{aluguel:'Aluguel / condominio',energia:'Energia / agua',internet:'Internet / telefone',software:'Software / assinaturas',marketing:'Marketing / publicidade',logistica_extra:'Logistica extra (nao debitada nas vendas)',embalagens:'Embalagens / insumos',contabilidade:'Contabilidade / honorarios',pessoal:'Equipe / servicos',deslocamento:'Deslocamento / viagens',tarifas_bancarias:'Tarifas bancarias adicionais',juros_encargos:'Juros / encargos financeiros',antecipacao_mp:'Antecipação Mercado Pago (valor efetivo)',das_simples:'DAS Simples Nacional da competência',tributos_outros:'Tributos nao incluidos na venda',manutencao:'Manutencao / equipamentos',outras:'Outras despesas'},
+  CATEGORIAS:{aluguel:'Aluguel / condominio',energia:'Energia / agua',internet:'Internet / telefone',software:'Software / assinaturas',marketing:'Marketing / publicidade',logistica_extra:'Logistica extra (nao debitada nas vendas)',embalagens:'Embalagens / insumos',contabilidade:'Contabilidade / honorarios',pessoal:'Equipe / servicos',deslocamento:'Deslocamento / viagens',tarifas_bancarias:'Tarifas bancarias adicionais',juros_encargos:'Juros / encargos financeiros',das_simples:'DAS Simples Nacional da competência',tributos_outros:'Tributos nao incluidos na venda',manutencao:'Manutencao / equipamentos',outras:'Outras despesas'},
   g:id=>document.getElementById(id),busy:false,
   esc:s=>String(s==null?'':s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),
   fmt:v=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),
@@ -11530,6 +11584,7 @@ const finDespesas={
     if(!/^20\d{2}-\d{2}$/.test(comp)||comp<'2026-08'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!cat||!canal||!desc||valor==null){erro.textContent='Informe competencia, data, categoria, canal, descricao e valor valido.';return;}
     if(sit==='paga'&&!/^\d{4}-\d{2}-\d{2}$/.test(pago)){erro.textContent='Informe a data efetiva do pagamento.';return;}
     // Uma despesa declarada pode estar pendente de comprovante; nunca a marcar como verificada automaticamente.
+    if(cat==='antecipacao_mp'){erro.textContent='Antecipação MP deve vir do extrato: não lançar manualmente para evitar duplicidade.';return;}
     const registro={competencia:comp+'-01',data:d,descricao:desc,valor,categoria:cat,canal,situacao:sit,
       data_pagamento:sit==='paga'?pago:null,comprovante_ref:doc||null,origem_registro:'manual_v1'};
     this.busy=true;this.g('fin-desp-salvar').disabled=true;
@@ -11556,10 +11611,11 @@ const finDespesas={
     if(d.despesas===null){el.innerHTML='<div class="fin-desp-warn">A estrutura de despesas nao esta acessivel: execute o SQL FIN-DESPESAS-V1 antes de usar este cadastro. Nenhum valor sera presumido como zero. '+this.esc(d.despErro||'')+'</div>';if(add)add.disabled=true;return;}
     if(add)add.disabled=false;
     const todas=(d.despesas||[]),rows=todas.filter(x=>!x.anulado_em&&x.origem_registro==='manual_v1'&&String(x.competencia||'').slice(0,7)===key).sort((a,b)=>String(b.data).localeCompare(String(a.data))||Number(b.id)-Number(a.id));
-    const total=rows.reduce((a,x)=>a+Number(x.valor||0),0),semDoc=rows.filter(x=>!x.comprovante_ref).length,
+    const manuaisMpNaoSomados=rows.filter(x=>x.categoria==='antecipacao_mp');
+    const total=rows.filter(x=>x.categoria!=='antecipacao_mp').reduce((a,x)=>a+Number(x.valor||0),0),semDoc=rows.filter(x=>!x.comprovante_ref).length,
       legado=todas.filter(x=>!x.anulado_em&&!x.origem_registro);
     const th='<tr><th>Data / categoria</th><th>Descricao / situacao</th><th>Valor</th><th></th></tr>';
-    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> por competencia '+key+' · '+semDoc+' sem comprovante. Um valor informado manualmente nao equivale a documento verificado.</div>'
+    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> considerados no balancete manual de '+key+' · '+semDoc+' sem comprovante. '+(manuaisMpNaoSomados.length?'⚠ '+manuaisMpNaoSomados.length+' antecipacao(oes) MP manual(is) historica(s) preservada(s), mas FORA deste total. ':'')+'Um valor informado manualmente nao equivale a documento verificado.</div>'
       +(rows.length?'<div style="overflow-x:auto"><table class="fin-desp-compact"><thead>'+th+'</thead><tbody>'+rows.map(x=>'<tr><td>'+this.esc(String(x.data||'').slice(8,10)+'/'+String(x.data||'').slice(5,7))+'<div style="color:#9aaac0">'+this.esc(this.CATEGORIAS[x.categoria]||x.categoria||'—')+'</div></td>'
         +'<td>'+this.esc(x.descricao)+'<div style="color:#9aaac0">'+(x.situacao==='paga'?'Paga '+this.esc(x.data_pagamento||''):'A pagar')+' · '+this.esc(x.canal||'geral')+(x.comprovante_ref?' · Ref: '+this.esc(x.comprovante_ref):' · <span style="color:#facc6b">sem comprovante</span>')+'</div></td>'
         +'<td>R$ '+this.fmt(x.valor)+'</td><td><button class="fin-desp-btn" style="padding:4px 7px" data-fin-anular="'+Number(x.id)+'" title="Anular sem apagar historico">Anular</button></td></tr>').join('')+'</tbody></table></div>':'<div class="ph">Nenhuma despesa manual nesta competencia.</div>')
@@ -11569,6 +11625,151 @@ const finDespesas={
 };
 window.finDespesas=finDespesas;
 try{finDespesas.wire();}catch(e){console.error('fin despesas wire',e);}
+
+
+// SELECTA FIN-MP-ANT01: extrato de liberacoes MP, importacao idempotente apenas de eventos
+// DESCRIPTION=fee-release_in_advance. O SOURCE_ID identifica a taxa (nao o pedido).
+// NUNCA subtrair reserve_for_debt_payment/payout/mediation como tarifa de antecipacao.
+const finMpAntecipacao={
+  _pre:null,_busy:false,_wired:false,
+  g:id=>document.getElementById(id),
+  f:n=>Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),
+  esc:s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+  csvRows(text){
+    text=String(text||'').replace(/^\uFEFF/,'');
+    if(text.length>12000000)throw new Error('Arquivo acima do limite de 12 MB');
+    const rows=[];let row=[],field='',quote=false;
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(quote){if(c==='"'&&text[i+1]==='"'){field+='"';i++;}else if(c==='"')quote=false;else field+=c;}
+      else if(c==='"')quote=true;
+      else if(c===','||c===';' && text.slice(0,200).includes(';') && !text.slice(0,200).includes(',')){
+        row.push(field);field='';
+      }else if(c==='\n'||c==='\r'){
+        if(c==='\r'&&text[i+1]==='\n')i++;
+        row.push(field);field='';if(row.some(x=>String(x).trim()))rows.push(row);row=[];
+      }else field+=c;
+    }
+    if(quote)throw new Error('CSV malformado: aspas nao encerradas');
+    row.push(field);if(row.some(x=>String(x).trim()))rows.push(row);
+    return rows;
+  },
+  dinheiro(s){const t=String(s==null?'':s).trim();if(!/^-?\d+(?:\.\d{1,2})?$/.test(t))throw new Error('Valor invalido no extrato: '+t);return Math.round(Number(t)*100)/100;},
+  parse(text,nome){
+    const linhas=this.csvRows(text);if(linhas.length<2)throw new Error('CSV vazio');
+    const head=linhas[0].map(x=>String(x).trim().replace(/^\uFEFF/,''));
+    const keys=['DATE','SOURCE_ID','EXTERNAL_REFERENCE','RECORD_TYPE','DESCRIPTION','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT','MP_FEE_AMOUNT'];
+    const miss=keys.filter(k=>!head.includes(k));if(miss.length)throw new Error('Este arquivo nao e o relatorio de liberacoes MP. Faltam: '+miss.join(', '));
+    const at=k=>head.indexOf(k),seen=new Map();let min=null,max=null;
+    for(let rowno=1;rowno<linhas.length;rowno++){
+      const r=linhas[rowno];
+      if(r.length!==head.length)throw new Error('Linha '+(rowno+1)+' com quantidade incorreta de colunas');
+      const date=String(r[at('DATE')]||'').trim(),desc=String(r[at('DESCRIPTION')]||'').trim();
+      if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(date)){
+        const dia=date.slice(0,10);
+        if(!min||dia<min)min=dia;if(!max||dia>max)max=dia;
+      }
+      if(desc!=='fee-release_in_advance')continue;
+      if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(date))throw new Error('Data invalida na linha '+(rowno+1));
+      const id=String(r[at('SOURCE_ID')]||'').trim();
+      if(!/^\d{6,30}$/.test(id))throw new Error('SOURCE_ID invalido na linha '+(rowno+1));
+      if(String(r[at('RECORD_TYPE')]||'').trim()!=='release')throw new Error('Tipo do evento inconsistente na linha '+(rowno+1));
+      if(String(r[at('EXTERNAL_REFERENCE')]||'').trim())throw new Error('Taxa MP com EXTERNAL_REFERENCE na linha '+(rowno+1)+': verificar vinculacao antes de importar');
+      const debito=this.dinheiro(r[at('NET_DEBIT_AMOUNT')]),credito=this.dinheiro(r[at('NET_CREDIT_AMOUNT')]),fee=this.dinheiro(r[at('MP_FEE_AMOUNT')]);
+      if(!(debito>0&&credito===0&&fee===-debito))throw new Error('Tarifa nao confere com debito na linha '+(rowno+1));
+      const v={source_id:id,ocorrido_em:date,competencia:date.slice(0,7)+'-01',valor:debito,
+        descricao_mp:desc,arquivo_origem:nome.slice(0,250),origem_registro:'csv_app'};
+      if(seen.has(id)){
+        const old=seen.get(id);if(old.valor!==v.valor||old.ocorrido_em!==v.ocorrido_em)throw new Error('Mesmo SOURCE_ID com valores/datas diferentes: '+id);
+      }else seen.set(id,v);
+    }
+    if(!min||!max)throw new Error('Datas de periodo ausentes no extrato');
+    const eventos=Array.from(seen.values());
+    if(!eventos.length)throw new Error('Extrato sem eventos fee-release_in_advance: nenhuma taxa a importar. Para registrar cobertura zero, exigir conferencia manual.');
+    return {eventos,min,max,nome:nome.slice(0,250),total:eventos.reduce((a,x)=>a+x.valor,0),linhas:linhas.length-1};
+  },
+  coberturaMes(d,m){
+    if(d.mpAntecipacoes===null)return {completa:false,nota:'Eventos MP nao carregados'};
+    const covers=d.mpCoberturas||[];
+    const ini=m+'-01',ultimo=new Date(Number(m.slice(0,4)),Number(m.slice(5,7)),0);
+    const fim=m+'-'+String(ultimo.getDate()).padStart(2,'0');
+    // Uma ou mais janelas podem cobrir o mes integral. A cobertura nao confirma
+    // que todos os custos foram conciliados: atesta somente periodos de arquivo lidos.
+    let ate=ini;let algum=false;
+    for(const x of covers.filter(x=>x.periodo_ini<=fim&&x.periodo_fim>=ini).sort((a,b)=>a.periodo_ini.localeCompare(b.periodo_ini))){
+      algum=true;if(x.periodo_ini>ate)break;
+      if(x.periodo_fim>=fim)return {completa:true,nota:'Extrato cobre '+ini+' a '+fim+' (cobertura de arquivo; validar MP)'};
+      const dt=new Date(x.periodo_fim+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+1);const prox=dt.toISOString().slice(0,10);
+      if(prox>ate)ate=prox;
+    }
+    return {completa:false,nota:algum?'Extrato apenas ate '+covers.filter(x=>x.periodo_ini<=fim&&x.periodo_fim>=ini).map(x=>x.periodo_fim).sort().pop():'Nenhum extrato deste mes foi importado'};
+  },
+  renderMes(d,m){
+    const el=this.g('fin-mp-extrato-mes');if(!el)return;
+    if(m<'2026-08'){el.textContent='Junho/julho: fora da auditoria operacional.';return;}
+    if(d.mpAntecipacoes===null){el.textContent='⚠ Base MP indisponivel: '+(d.mpErro||'execute o SQL MP-ANTEC-01')+'. Nenhuma tarifa presumida.';return;}
+    const vs=(d.mpAntecipacoes||[]).filter(x=>String(x.competencia||'').slice(0,7)===m);
+    const sum=vs.reduce((a,x)=>a+Number(x.valor||0),0),cob=this.coberturaMes(d,m);
+    el.textContent='Taxas MP identificadas em '+m+': R$ '+this.f(sum)+' ('+vs.length+' evento(s)). '+(cob.completa?'Cobertura do extrato: mês completo.':'⚠ COBERTURA PARCIAL: '+cob.nota)+'. Sem rateio por pedido.';
+  },
+  wire(){if(this._wired)return;this._wired=true;
+    const b=this.g('fin-mp-extrato-selecionar'),i=this.g('fin-mp-extrato-arquivo'),confirmar=this.g('fin-mp-extrato-confirmar');
+    if(b&&i)b.addEventListener('click',()=>i.click());
+    if(i)i.addEventListener('change',async()=>{
+      const st=this.g('fin-mp-extrato-status'),p=this.g('fin-mp-extrato-preview');this._pre=null;
+      if(confirmar)confirmar.style.display='none';if(!i.files||!i.files[0])return;
+      const file=i.files[0];if(file.size>12000000){st.textContent='Arquivo maior que 12 MB';return;}
+      try{const text=await file.text(),r=this.parse(text,file.name);this._pre=r;
+        st.textContent='Prévia local (nenhuma gravação ainda): '+r.eventos.length+' taxa(s); R$ '+this.f(r.total)+'; periodo '+r.min+' a '+r.max+'.';
+        p.textContent='Somente DESCRIPTION=fee-release_in_advance. ID unico evita duplicação ao reimportar; eventos reserve_for_debt_payment e payout não viram despesa. Confirmar para gravar.';
+        if(confirmar)confirmar.style.display='';
+      }catch(e){st.textContent='Importação bloqueada: '+(e.message||e);if(p)p.textContent='';}
+    });
+    if(confirmar)confirmar.addEventListener('click',()=>this.importar());
+  },
+  async importar(){if(this._busy||!this._pre)return;
+    const pre=this._pre,st=this.g('fin-mp-extrato-status'),b=this.g('fin-mp-extrato-confirmar');
+    if(!window.confirm('Importar '+pre.eventos.length+' taxa(s) identificadas, total R$ '+this.f(pre.total)+'? Eventos já gravados com o mesmo SOURCE_ID serão ignorados.'))return;
+    this._busy=true;b.disabled=true;
+    try{
+      // Preflight em SOMENTE LEITURA: falhar se o mesmo SOURCE_ID vier alterado.
+      for(let off=0;off<pre.eventos.length;off+=80){
+        const fatia=pre.eventos.slice(off,off+80);
+        const q=await sb.from('ecom_mp_antecipacao_eventos')
+          .select('source_id,ocorrido_em,valor').in('source_id',fatia.map(x=>x.source_id));
+        if(q.error)throw q.error;
+        const novos=new Map(fatia.map(x=>[x.source_id,x]));
+        for(const ant of q.data||[]){
+          const atual=novos.get(String(ant.source_id));if(!atual)continue;
+          if(Math.round(Number(ant.valor)*100)!==Math.round(Number(atual.valor)*100) ||
+             Date.parse(ant.ocorrido_em)!==Date.parse(atual.ocorrido_em))
+            throw new Error('SOURCE_ID '+ant.source_id+' ja gravado com valor ou data diferente. Importacao bloqueada para auditoria.');
+        }
+      }
+      const cobAnt=await sb.from('ecom_mp_extrato_cobertura')
+        .select('arquivo_origem,periodo_ini,periodo_fim,qtd_taxas_identificadas')
+        .eq('arquivo_origem',pre.nome).limit(1);
+      if(cobAnt.error)throw cobAnt.error;
+      for(const x of cobAnt.data||[]){
+        if(x.periodo_ini!==pre.min||x.periodo_fim!==pre.max||Number(x.qtd_taxas_identificadas)!==pre.eventos.length)
+          throw new Error('Mesmo nome de arquivo com periodo/quantidade diferente. Importacao bloqueada; identifique o extrato correto.');
+      }
+      for(let off=0;off<pre.eventos.length;off+=100){
+        const r=await sb.from('ecom_mp_antecipacao_eventos').upsert(pre.eventos.slice(off,off+100),{onConflict:'source_id',ignoreDuplicates:true});
+        if(r.error)throw r.error;
+      }
+      const rr=await sb.from('ecom_mp_extrato_cobertura').upsert([{arquivo_origem:pre.nome,periodo_ini:pre.min,periodo_fim:pre.max,qtd_taxas_identificadas:pre.eventos.length,origem_registro:'csv_app'}],{onConflict:'arquivo_origem',ignoreDuplicates:true});
+      if(rr.error)throw rr.error;
+      ecomFinanceiro._fonteCache={t:0,d:null};
+      this._pre=null; b.style.display='none';this.g('fin-mp-extrato-arquivo').value='';
+      st.textContent='Extrato processado. Eventos idempotentes, sem sobrescrever históricos. Confira o balancete mensal.';
+      if(typeof finMacro!=='undefined')await finMacro.load();
+    }catch(e){st.textContent='Erro: '+(e.message||e)+'. Reimporte o mesmo CSV após corrigir; a chave SOURCE_ID impede duplicação.';}
+    finally{this._busy=false;b.disabled=false;}
+  }
+};
+try{finMpAntecipacao.wire();}catch(e){console.error('finMpAntecipacao.wire',e);}
+window.finMpAntecipacao=finMpAntecipacao;
 
 const finMacro={
   mes:null,loaded:false,_shp:null,
@@ -11593,19 +11794,20 @@ const finMacro={
     const tb=this._g('fm-canais').querySelector('tbody');
     if(this.mes<'2026-08'){
       tb.innerHTML='<tr><td colspan="2">Junho e julho foram retirados do balancete operacional. Os registros permanecem no Fiscal e na base de RBT12.</td></tr>';
-      const d={despesas:[],vendas:[]};finDespesas.render(d,this.mes);await ecomFinanceiro.termometro(this.mes);return;
+      const d={despesas:[],vendas:[]};finDespesas.render(d,this.mes);finMpAntecipacao.renderMes({mpAntecipacoes:[],mpCoberturas:[]},this.mes);await ecomFinanceiro.termometro(this.mes);return;
     }
     try{
       const [d,arr]=await Promise.all([ecomFinanceiro.fonte(true),this.vendasShopee()]);
       const c=ecomFinanceiro.calcMes(d,this.mes),s=shopeeTab.calcMes(this.mes,arr);
       const F=v=>'R$ '+this.fmt(v),rec=c.recF+s.receitaF,
-        mlLuc=c.luc+c.col-c.perdas,shLuc=s.lucro,
+        mlLuc=c.luc+c.col-c.perdas-(c.mpAntecipacao||0),shLuc=s.lucro,
         dasManual=c.despOpItens.filter(x=>x.categoria==='das_simples').reduce((a,x)=>a+Number(x.valor||0),0),
         ajusteProvisao=dasManual>0?c.imp+s.imposto:0,
         resultado=mlLuc+shLuc-c.despOpMes+ajusteProvisao,
         pend=c.nPend+s.nPend;
       tb.innerHTML='<tr><td>Mercado Livre · receita considerada</td><td class="n">'+F(c.recF)+'</td></tr>'
-        +'<tr><td>↳ ML · resultado gerencial antes de despesas gerais</td><td class="n">'+F(mlLuc)+'</td></tr>'
+        +'<tr><td>↳ ML · resultado gerencial após antecipação MP identificada</td><td class="n">'+F(mlLuc)+'</td></tr>'
+        +'<tr><td>↳ MP · antecipação efetiva do extrato ('+(c.mpAntecipacaoQtd==null?'indisponível':c.mpAntecipacaoQtd+' evento(s)')+')</td><td class="n">'+(c.mpAntecipacao==null?'—':'− '+F(c.mpAntecipacao))+'</td></tr>'
         +'<tr><td>Shopee · receita considerada</td><td class="n">'+F(s.receitaF)+'</td></tr>'
         +'<tr><td>↳ Shopee · resultado gerencial antes de despesas gerais</td><td class="n">'+F(shLuc)+'</td></tr>'
         +'<tr><td>Despesas lançadas manualmente (incl. juros e DAS, se lançado)</td><td class="n">'+(d.despesas===null?'indisponível':'− '+F(c.despOpMes))+'</td></tr>'
@@ -11615,6 +11817,7 @@ const finMacro={
         +'<tr><td>Vendas/itens sem resultado completo</td><td class="n">'+pend+'</td></tr>';
       const nota=this._g('fm-nota');if(nota)nota.textContent='Resultado por competência da venda; despesas manuais por competência. Juros de terceiros não são calculados automaticamente. Tributos provisórios, antecipações e taxas efetivas ainda precisam ser conciliados; não se trata de lucro contábil definitivo.';
       finDespesas.render(d,this.mes);
+      finMpAntecipacao.renderMes(d,this.mes);
       await ecomFinanceiro.termometro(this.mes,d,s);
       this.loaded=true;
     }catch(e){tb.innerHTML='<tr><td class="neg">Falha ao carregar Financeiro: '+finDespesas.esc(e.message||e)+'</td></tr>';}
