@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-03-ALVO-UNI01 | Alvo ML/Shopee unificados: Cadastro, Parametros, Fretes, Anuncios ativos; linhas compactas SKU/Produto/Preco/Margem/Metricas/Editar/Historico; ML visitas 3/7d + maior/menor, Shopee sem visitas indisponiveis; historico/encerramento sem DELETE; margem PTAX vigente, auditoria automatica; sem SQL/Edge. -->
 <!-- BUILD 2026-11-29-FIN-MP-CARD02 | ML Relatorios: substitui KPI "Capital de giro preso" por custo real de antecipacao MP (eventos fee-release_in_advance da competencia, com cobertura de extrato); ajusta Termometro ML para resultado gerencial sem deducao de colchao historico e com taxa MP uma vez; mantem receitas pendentes fora do resultado; notas legadas atualizadas. Shopee: apresenta lucro sem reserva comercial historica no relatorio (alinha Financeiro consolidado), preservando calculos e registros originais. NENHUM SQL/Edge/cron, nenhuma tabela alterada. -->
 <!-- BUILD 2026-11-26-FIN-MP-ANT01 | Eventos fee-release_in_advance do extrato MP entram como custo financeiro real por mes da cobranca; importacao CSV por SOURCE_ID sem duplicacao; nao usar 5% de precificacao como taxa efetiva. Lançamentos manuais antigos de antecipacao MP ficam preservados e fora da soma, pendentes de conciliacao. Junho/julho fora do operacional; saldo e previsoes MP continuam removidos. Requer SQL MP-ANTEC-01 antes do index. -->
 <!-- BUILD 2026-11-26-FIN-MP-OFF | Retira exclusivamente o quadrante Conta Mercado Pago (saldo e creditos previstos) da aba Financeiro, e as consultas/assinaturas usadas por ele. Nao altera receitas, conciliacao, ML, Shopee, banco, SQL, Edge, crons ou historicos. -->
@@ -1953,10 +1954,8 @@
   <div id="shp-sub-alvo" class="shp-subpanel">
     <!-- BUILD 2026-09-15-H: esqueleto do ML — alsubbar no TOPO do Alvo; Cadastro movido p/ DENTRO da Analise Comercial (posicao do ML) -->
     <!-- BUILD 2026-09-15-C: padrao ML — Analise Comercial (Igor) e Controle (Alexia) moram DENTRO do Alvo -->
-    <div class="alsubbar" id="shp-alsubbar"><!-- BUILD 2026-09-15-G: pilulas .alsub-btn identicas ao alsubbar do ML -->
-      <button class="alsub-btn active" data-shpalsub="analise">📊 Análise Comercial</button>
-      <button class="alsub-btn" data-shpalsub="controle">📈 Controle de Anúncios</button>
-    </div>
+    <!-- Controle de anúncios unificado: navegação dupla retirada -->
+    <div class="slc-page-heading">Controle de Anúncios</div>
 <!-- ============ ANÁLISE COMERCIAL (Igor · leitura) ============ -->
   <div id="shp-sub-analise">
     <div class="ecard" style="margin-bottom:12px;border-color:var(--eteal);border-width:1px">
@@ -1986,48 +1985,37 @@
         <span class="hintline" id="shp-al-msg" style="margin:0"></span>
       </div>
     </div>
-    <div class="ecard" style="border-color:var(--eemerald);border-width:1px">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <h3 style="margin:0;color:var(--eemerald)">Anúncios ativos <span id="shp-an-count" style="color:var(--emuted2);text-transform:none;letter-spacing:0"></span></h3>
-        <button class="vbtn sm" id="shp-an-refresh" style="margin-left:auto">↻ Atualizar</button>
-      </div>
-      <div class="tblwrap"><table class="rd-tbl"><thead><tr>
-        <th>Nº</th><th>Cod</th><th>Item</th><th>Produto</th><th>Praticado</th><th>Margem</th><th>Histórico</th>
-      </tr></thead><tbody id="shp-an-tbody"><tr><td colspan="7" style="color:var(--emuted)">Carregando…</td></tr></tbody></table></div>
-      <div class="hintline">Verde + topo = alteração no histórico posterior à sua última leitura; abrir o histórico marca como lido. Ordem: última alteração primeiro.</div>
-      <div class="hintline" id="shp-an-pausados" style="color:var(--emuted2)"></div><!-- BUILD 2026-09-15-J -->
+    <div class="ecard slc-settings-card">
+      <details id="shp-param-details"><summary><h3>Parâmetros comerciais</h3></summary>
+        <div id="shp-param-resumo" class="slc-params"><span class="faint">Lendo tabela de tarifas Shopee…</span></div>
+      </details>
     </div>
-  </div>
-
-  <!-- ============ CONTROLE DE ANÚNCIOS (Alexia) ============ -->
-  <!-- BUILD 2026-09-15-K: esqueleto do #alsub-controle do ML -->
-  <div id="shp-sub-controle" style="display:none">
-    <div class="ecard" style="margin-top:18px">
+    <div class="ecard slc-settings-card">
+      <details id="shp-frete-details"><summary><h3>Fretes</h3></summary>
+        <div class="slc-params">O simulador Shopee não possui tabela de frete por anúncio: utiliza diferença de frete <b>R$ 0,00 como provisão</b>. A apuração real depende das tarifas e do extrato das vendas importadas; não tratar como frete confirmado.</div>
+      </details>
+    </div>
+    <div class="ecard slc-ctl-card" style="border-color:var(--eemerald);border-width:1px">
       <div class="al-header">
-        <div class="al-header-l">
-          <h3 class="al-htitle">Anúncios ativos</h3>
-          <span class="al-hsub">ranking por vendas</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div class="al-header-l"><h3 class="al-htitle">Anúncios ativos</h3><span class="al-hsub">visitas indisponíveis na Shopee</span></div>
+        <div class="slc-ctl-toolbar">
           <span id="shp-ct-count" class="al-hcount"></span>
-          <button class="vbtn sm" id="shp-ct-export" title="Exporta a lista da tela (com o filtro aplicado) em Markdown: preço, promoção, campanha, margem do app, custo NF, tarifa da faixa, imposto, colchão — insumo para análise externa/agente">⬇ Exportar (md)</button>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
-            <button class="vbtn sm" id="shp-ct-refresh" title="Reler os anúncios e as alterações registradas">🔄 Atualizar</button>
-            <span id="shp-ct-quando" style="font-size:10.5px;color:var(--emuted2);font-family:var(--emono);white-space:nowrap"></span>
-          </div>
+          <button class="vbtn sm" id="shp-ct-export">⬇ Exportar (md)</button>
+          <button class="vbtn sm" id="shp-ct-refresh">↻ Atualizar</button>
         </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;margin:4px 0 12px;flex-wrap:wrap">
-        <input class="vinput mono" id="shp-ct-busca" type="text" placeholder="consultar por código do produto (ex.: SSD-0001)" style="flex:1;min-width:220px;max-width:360px" spellcheck="false" autocomplete="off">
-        <button class="vbtn sm" id="shp-ct-busca-clear" style="background:var(--epanel3);color:var(--emuted)">limpar</button>
-        <span class="faint" id="shp-ct-busca-msg" style="font-size:11.5px"></span>
+      <div class="slc-ctl-filters">
+        <input class="vinput mono" id="shp-ct-busca" type="search" placeholder="Buscar SKU, produto ou Item ID" autocomplete="off" spellcheck="false">
+        <button class="vbtn sm slc-mutedbtn" id="shp-ct-busca-clear">Limpar</button>
+        <span class="slc-unavailable">Visitas: sem integração · ordem por SKU</span>
+        <span id="shp-ct-busca-msg" class="faint slc-countmini"></span>
       </div>
-      <div id="shp-ct-list"><div class="ph">nenhum anúncio cadastrado</div></div>
+      <div class="slc-ctl-status"><span id="shp-ct-quando">canal manual</span><span id="shp-ct-audit" aria-live="polite"></span></div>
+      <div id="shp-ct-list" class="slc-ann-grid"><div class="ph">Carregando anúncios…</div></div>
     </div>
-  </div>
-
-    </div>
-
+  </div><!-- /shp-sub-analise: controle unico -->
+  <div id="shp-sub-controle" style="display:none"></div><!-- alias legado vazio -->
+    </div><!-- /shp-sub-alvo -->
   <!-- ============ VENDAS ============ -->
   <div id="shp-sub-vendas" class="shp-subpanel" style="display:none">
     <!-- BUILD 2026-10-26-A: importacao da Central + fila A enviar (sem mes); Lancar venda manual oculto (padrao ML 12-A: tudo vem da plataforma; ids preservados) -->
@@ -2676,11 +2664,8 @@
     </div>
     <div id="ecom-sub-alvo" class="ecom-subpanel">
 
-      <div class="alsubbar" id="alsubbar">
-        <button class="alsub-btn active" data-alsub="analise">📊 Análise Comercial</button>
-        <!-- BUILD -L 09/07/2026: aba Estratégia de Anúncios DESATIVADA — fundida à Análise Comercial (Ato único). Painel e código dormentes; expurgo previsto no BUILD -M após 2–3 ciclos. -->
-        <button class="alsub-btn" data-alsub="controle">📈 Controle de Anúncios</button>
-      </div>
+      <!-- Controle de anúncios unificado: navegação dupla retirada -->
+      <div class="slc-page-heading">Controle de Anúncios</div>
       <div id="al-vig-alerta" style="display:none;margin:0 0 12px;padding:9px 12px;border:1px solid var(--ered);border-radius:9px;background:rgba(239,68,68,.10);color:var(--ered);font-size:12.5px;line-height:1.45"></div><!-- BUILD 2026-10-16-A · V2: vigilancia cega/parada -->
       <div id="al-orfao-alerta" style="display:none;margin:0 0 12px;padding:9px 12px;border:1px solid var(--eamber);border-radius:9px;background:rgba(245,158,11,.08);color:var(--etxt);font-size:12.5px;line-height:1.5"></div><!-- BUILD 2026-10-24-A: anuncios ativos no ML sem registro no app -->
 
@@ -2755,53 +2740,29 @@
 
     <!-- CONSULTA -->
 
-      <!-- BUILD 30/07-C: Anúncios ativos — matemática ML (substitui os quadrantes do comando geral) -->
-      <div class="ecard" style="border-color:var(--eemerald);border-width:1px">
-        <!-- BUILD 2026-08-08-K: al-atv-integridade movido p/ o rodape da Analise Comercial -->
-        <div id="al-atv-head" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-          <h3 style="margin:0;color:var(--eemerald)">Anúncios ativos — matemática ML</h3>
-          <span class="vmsg" id="al-atv-count" style="margin:0"></span>
-          <button class="vbtn sm" id="al-atv-refresh" style="margin-left:auto">↻ Atualizar</button>
-          <button class="vbtn sm" id="al-atv-audit" title="Recalcula a margem de cada anúncio pelo caminho do Editar do Controle e compara com esta tabela">✓ Conferir com o Controle</button><!-- BUILD 2026-08-26-H -->
-        </div>
-        <div id="al-atv-audit-out" style="display:none;font-size:12px;margin:-4px 0 10px;padding:8px 10px;border:1px solid var(--eborder);border-radius:7px;background:var(--epanel2)"></div>
-        <div id="al-atv-list"><div class="ph">Carregando anúncios…</div></div>
-      </div>
-
-
-
-
-
-
-
-      </div><!-- /alsub-analise -->
-
-      <div id="alsub-controle" class="alsub" style="display:none">
-      <div class="ecard" style="margin-top:18px">
+      <!-- CONTROLE UNIFICADO ML: dados + histórico + ações. Auditoria por motor único, sem tabela paralela. -->
+      <div class="ecard slc-ctl-card" style="border-color:var(--eemerald);border-width:1px">
         <div class="al-header">
-          <div class="al-header-l">
-            <h3 class="al-htitle">Anúncios ativos</h3>
-            <span class="al-hsub">ranking por vendas</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px">
+          <div class="al-header-l"><h3 class="al-htitle">Anúncios ativos</h3><span class="al-hsub">ranking por visitas · margem PTAX atual</span></div>
+          <div class="slc-ctl-toolbar">
             <span id="al-anuncios-count" class="al-hcount"></span>
-            <button class="vbtn sm" id="al-anuncios-export" title="Exporta a lista da tela (com o filtro aplicado) em Markdown: preço, tipo, promoção, margem do app, custo NF, comissão, frete, colchão, estoque — insumo para análise externa/agente">⬇ Exportar (md)</button>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
-              <button class="vbtn sm" id="al-anuncios-refresh" title="Puxar as últimas alterações da Alexia e reler o preço publicado no ML (histórico vermelho = diverge do app; verde = confere)">🔄 Atualizar</button>
-              <span id="al-snap-quando" style="font-size:10.5px;color:var(--emuted2);font-family:var(--emono);white-space:nowrap"></span>
-            </div>
+            <button class="vbtn sm" id="al-anuncios-export">⬇ Exportar (md)</button>
+            <button class="vbtn sm" id="al-anuncios-refresh">↻ Atualizar</button>
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;margin:4px 0 12px;flex-wrap:wrap">
-          <input class="vinput mono" id="al-anuncios-busca" type="text" placeholder="consultar por código do produto (ex.: SSD-0001)" style="flex:1;min-width:220px;max-width:360px" spellcheck="false" autocomplete="off">
-          <button class="vbtn sm" id="al-anuncios-busca-clear" style="background:var(--epanel3);color:var(--emuted)">limpar</button>
-          <span class="faint" id="al-anuncios-busca-msg" style="font-size:11.5px"></span>
+        <div class="slc-ctl-filters">
+          <input class="vinput mono" id="al-anuncios-busca" type="search" placeholder="Buscar SKU, produto ou MLB" autocomplete="off" spellcheck="false">
+          <button class="vbtn sm slc-mutedbtn" id="al-anuncios-busca-clear">Limpar</button>
+          <select class="vinput slc-select" id="al-visitas-periodo" aria-label="Período de visitas"><option value="3">Visitas · 3 dias</option><option value="7">Visitas · 7 dias</option></select>
+          <select class="vinput slc-select" id="al-visitas-ordem" aria-label="Ordenação por visitas"><option value="desc">Mais procurados</option><option value="asc">Menos procurados</option></select>
+          <span id="al-anuncios-busca-msg" class="faint slc-countmini"></span>
         </div>
-        <div id="al-anuncios"><div class="ph">nenhum anúncio cadastrado</div></div>
+        <div class="slc-ctl-status"><span id="al-snap-quando"></span><span id="al-metricas-quando"></span></div>
+        <div id="al-atv-audit-out" class="slc-audit" aria-live="polite"></div>
+        <div id="al-anuncios" class="slc-ann-grid"><div class="ph">Carregando anúncios…</div></div>
+        <div id="al-atv-integridade" class="slc-audit" style="margin-top:6px" aria-live="polite"></div>
       </div>
-
-      </div><!-- /alsub-controle -->
-
+      </div><!-- /alsub-analise: painel unificado -->
 
       <div id="alsub-estrategia" class="alsub" style="display:none">
       <div class="ecard" style="border-color:var(--eteal);border-width:1px;margin-bottom:4px">
@@ -2880,6 +2841,52 @@
 #fin-desp-overlay .fin-desp-actions button.primary{background:#0b805e;border-color:#10b981;color:#fff;font-weight:700}
 #tab-financeiro .fin-desp-result{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;color:#6ee7b7}
 @media(max-width:650px){#fin-desp-overlay .fin-desp-fields{grid-template-columns:1fr}#tab-financeiro .fin-desp-compact{font-size:11px}}
+
+/* BUILD SELECTA 03/12: controle de anuncios unico (ML + Shopee). Uma linha, detalhes expandidos sob demanda. */
+:is(#tab-ecommerce,#tab-shopee) .slc-page-heading{font-size:14px;font-weight:750;color:var(--etxt);margin:0 0 10px;border-left:3px solid var(--eteal);padding-left:9px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-card{padding:12px 14px;margin-top:12px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-card .al-header{margin-bottom:8px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-filters{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:7px 0 8px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-filters>input{width:min(300px,100%);flex:1 1 190px;min-width:155px;max-width:340px}
+:is(#tab-ecommerce,#tab-shopee) .slc-select{font-size:11.5px;max-width:180px;width:auto;min-width:0;padding:7px 8px}
+:is(#tab-ecommerce,#tab-shopee) .slc-mutedbtn{background:var(--epanel3);color:var(--emuted)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ctl-status{display:flex;gap:16px;justify-content:flex-end;flex-wrap:wrap;color:var(--emuted2);font-size:10.5px;font-family:var(--emono);margin:0 0 5px}
+:is(#tab-ecommerce,#tab-shopee) .slc-unavailable{font-size:11px;color:var(--emuted2);background:var(--epanel2);border:1px solid var(--eborder);border-radius:6px;padding:6px 9px}
+:is(#tab-ecommerce,#tab-shopee) .slc-audit{font-size:11px;color:var(--emuted2);padding:5px 8px;margin:0 0 7px;border:1px solid var(--eborder);background:var(--epanel2);border-radius:6px;line-height:1.35}
+:is(#tab-ecommerce,#tab-shopee) .slc-audit:empty{display:none}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-grid{overflow-x:auto;border:1px solid var(--eborder);border-radius:8px;scrollbar-width:thin}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-cols{display:grid;grid-template-columns:100px minmax(260px,1fr) 106px 92px 144px 75px 93px;gap:6px;align-items:center;min-width:880px;padding:8px 10px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-head{background:var(--epanel2);font-size:10.5px;font-weight:750;letter-spacing:.045em;text-transform:uppercase;color:var(--emuted2);border-bottom:1px solid var(--eborder)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-row{border-bottom:1px solid var(--eborder);font-size:12px;min-height:37px;line-height:1.25;transition:background .15s}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-row:last-of-type{border-bottom:0}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-row:hover{background:rgba(52,211,153,.045)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-row.is-muted{background:rgba(100,116,139,.045)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-row.is-muted .slc-ann-name{opacity:.69}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-cell{min-width:0}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-code{font-family:var(--emono);font-weight:700;color:var(--eteal);font-size:11.5px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--etxt);font-weight:600}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-name small{font-size:10px;color:var(--emuted2);font-weight:400;margin-left:5px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-num{font-family:var(--emono);font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-price{color:var(--etxt);font-weight:650}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-margem{font-weight:800}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-btn{font-size:11px;padding:5px 8px;border-radius:6px;border:1px solid var(--eborder);background:var(--epanel3);color:var(--etxt);cursor:pointer;white-space:nowrap;min-width:0}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-btn:hover{border-color:var(--eteal);color:var(--eemerald)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-btn.active{border-color:var(--eteal);background:rgba(16,185,129,.12)}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-detail{padding:9px 12px;border-bottom:1px solid var(--eborder);background:var(--epanel2);min-width:880px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-detail>div{max-width:1050px}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-detail .al-sugbox{max-width:none}
+:is(#tab-ecommerce,#tab-shopee) .slc-ann-detail .alm-row{max-width:960px}
+:is(#tab-ecommerce,#tab-shopee) .slc-status-actions{border-top:1px dashed var(--eborder);padding-top:9px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:is(#tab-ecommerce,#tab-shopee) .slc-status-actions .danger{color:#fca5a5;border-color:rgba(239,68,68,.35)}
+#tab-shopee .slc-settings-card{margin:10px 0 0;padding:10px 13px}
+#tab-shopee .slc-settings-card summary{cursor:pointer;list-style:none;user-select:none}
+#tab-shopee .slc-settings-card summary h3{display:inline;margin:0;font-size:13px}
+#tab-shopee .slc-params{font-size:12px;color:var(--emuted);line-height:1.55;margin-top:9px}
+#tab-shopee .slc-params table{border-collapse:collapse;max-width:600px;width:100%}
+#tab-shopee .slc-params td,#tab-shopee .slc-params th{border-bottom:1px solid var(--eborder);padding:4px 6px;text-align:left;font-size:11.5px}
+@media(max-width:780px){:is(#tab-ecommerce,#tab-shopee) .slc-ann-cols{grid-template-columns:92px 245px 100px 80px 130px 70px 88px;min-width:830px;gap:5px;padding:7px 8px}:is(#tab-ecommerce,#tab-shopee) .slc-ann-detail{min-width:830px}:is(#tab-ecommerce,#tab-shopee) .slc-ctl-toolbar{width:100%}:is(#tab-ecommerce,#tab-shopee) .slc-ctl-card{padding:10px}}
+
 </style>
 <div id="fin-empresa-body"><!-- BUILD 2026-09-15-E: razao da SELECTA (doutrina Igor 15/09 — capital, investidores e a matematica que move a operacao sao da empresa, nao dos canais) --><!-- BUILD 2026-08-17-B: Financeiro = visao mensal (Termometro; Por mes/competencia foi para o Historico no 26-M) -->
       <div class="ecard" style="border-color:var(--eteal)">
@@ -6662,7 +6669,7 @@ const ecomAlvo={
       this.catNome={}; this.catPreco={}; this.catAtivo={}; /* BUILD 2026-10-16-A: catPreco fica vazio (produto sem preco) */ (rp.data||[]).forEach(p=>{ if(p.codigo){ this.catNome[p.codigo]=[p.produto,p.interface,p.marca,p.modelo,p.capacidade].filter(Boolean).join(' '); this.catAtivo[p.codigo]=(p.ativo!==false); } });
       await this.loadResultados();
       await this._autoSugestaoDivergencia();
-      this.renderImport(); this.renderAnuncios(); this.fillComando(); this.fillComandoResultado(); this.renderAtivos(); this.renderMesa(); this.radar();
+      this.renderImport(); this.fillComando(); this.fillComandoResultado(); await this.atualizarMetricasControle(); this.renderMesa(); this.radar();
     }catch(e){ const b=this._g('al-anuncios'); if(b) b.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
   resHist:{},
@@ -6773,7 +6780,7 @@ const ecomAlvo={
     }catch(e){ alert('Erro ao trocar o MLB: '+(e.message||e)); }
     finally{ this._orfBusy=false; } },
   cadastrarOrfao(mlb){ const o=(this._orfaosVivos()||[]).find(x=>this._normMlb(x.mlb)===this._normMlb(mlb)); if(!o){ alert('Anúncio não está mais na lista — clique 🔄 Atualizar no Controle.'); return; }
-    const bt=document.querySelector('#alsubbar .alsub-btn[data-alsub="analise"]'); if(bt) bt.click(); // o Cadastro mora na Analise Comercial
+    const bt=document.querySelector('#al-cod'); if(bt) bt.scrollIntoView({block:'center',behavior:'smooth'}); // Cadastro no Controle unificado
     const set=(i,v)=>{ const el=this._g(i); if(el) el.value=(v==null?'':v); };
     set('al-cod',o.sku||''); set('al-mlb',this._normMlb(o.mlb)); set('al-tit',o.titulo||'');
     set('al-preco',(o.preco!=null&&!isNaN(+o.preco))?(+o.preco).toFixed(2):'');
@@ -6963,80 +6970,94 @@ const ecomAlvo={
     if(!cand.length){ box.innerHTML='<div class="ph">nenhum produto validado para importação ainda</div>'; return; }
     box.innerHTML=cand.map(p=>'<div class="vli"><div class="vmain"><div class="vp">'+p.nome+'</div><div class="vm">'+p.n+' vendas · margem dropship '+this.fmt(p.margem)+'%</div></div><button class="vbtn sm" data-alimport="1">estudar importação →</button></div>').join('');
   },
-  renderAnuncios(){ const box=this._g('al-anuncios');
-    if(!this.anuncios.length){ box.innerHTML='<div class="ph">nenhum anúncio cadastrado</div>'; return; }
-    const hoje0=new Date(); hoje0.setHours(0,0,0,0);
-    const diasDe=s=>{ const p=String(s||'').slice(0,10).split('-').map(Number); if(p.length<3||!p[0]) return null; return Math.round((hoje0-new Date(p[0],p[1]-1,p[2]))/864e5); };
-    const lista=this.anuncios.map(an=>{ const dias=diasDe(an.data_publicacao);
-      const pub=new Date(String(an.data_publicacao||'').slice(0,10)+'T00:00:00');
-      const vendas=this.vendas.filter(v=>v.produto_codigo===an.produto_codigo && v.data_solicitacao && new Date(v.data_solicitacao)>=pub).length;
-      return {an,dias,vendas}; });
-    // BUILD 2026-08-26-E: encerrado no ML (ativo=false) vai depois dos pausados e fora da contagem
-    const enc=a=>(a.ativo===false?2:(a.pausado?1:0));
-    lista.sort((a,b)=> (enc(a.an)-enc(b.an)) || (b.vendas-a.vendas) || ((b.dias==null?-1:b.dias)-(a.dias==null?-1:a.dias)) );
-    const _flt=(this.anunciosFiltro||'').trim().toLowerCase();
-    const listaF=_flt?lista.filter(r=>String(r.an.produto_codigo||'').toLowerCase().includes(_flt)):lista;
-    const _bmsg=this._g('al-anuncios-busca-msg');
-    if(_bmsg) _bmsg.textContent=_flt?(listaF.length+' de '+lista.length):'';
-    if(_flt && !listaF.length){ box.innerHTML='<div class="ph">nenhum anúncio com o código «'+String(this.anunciosFiltro).trim()+'»</div>'; const c0=this._g('al-anuncios-count'); if(c0) c0.textContent='0 de '+lista.length; return; }
-    const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    // Semáforo pelo fato (dias × vendas). Cor entra no texto do "dias no ar · N venda(s)" — Opção 1.
-    const infoCls=(dias,vendas)=>{
-      if(dias==null||dias<7) return 'novo';
-      if(dias<0) return 'med';
-      if(vendas===0) return 'crit';
-      if(vendas/Math.max(dias,1)<0.1) return 'med';
-      return 'ok';
-    };
-    box.innerHTML=listaF.map((row,i)=>{ const an=row.an, dias=row.dias, vendas=row.vendas;
-      const diasTxt = dias==null?'sem data':(dias<0?'agendado':dias+' dias no ar');
-      const infoClass=infoCls(dias,vendas);
-      if(an.anuncio_mlb){ this._cardInfo=this._cardInfo||{}; this._cardInfo[an.anuncio_mlb]={txt:diasTxt+' · '+vendas+' venda(s)',cls:infoClass}; } // BUILD 2026-08-26-D: vive no historico
-      // Sugestão: cinza se não há análise importada; cor do cls se há.
-      const res = an.anuncio_mlb ? this.resultados[an.anuncio_mlb] : null;
-      // Máquina de estados da cor da Sugestão:
-      //  sem análise         → cinza
-      //  ação Alexia > análise → azul (info: já foi executada ação depois da última estratégia)
-      //  análise > ação (ou sem ação) → cor do cls
-      let sugCls;
-      if(an.pausado||!res){ sugCls='gray'; }
-      else {
-        const tAlt = an.anuncio_mlb ? this.ultAlteracao[an.anuncio_mlb] : null;
-        const tAna = res.criadoEm || res.data || null;
-        if(tAlt && (!tAna || new Date(tAlt) > new Date(tAna))) sugCls='b';
-        else sugCls = res.cls || 'n';
-      }
-      // BUILD 2026-08-25-I: sem botao Sugestao — o Historico e o unico link e sua cor le app x ML
-      const hist=(an.anuncio_mlb && this.altHist && this.altHist[an.anuncio_mlb])?this.altHist[an.anuncio_mlb]:[];
-      const dv=this.divergencia(an); const fR=x=>'R$ '+(+x).toFixed(2).replace('.',',');
-      const lnkCls=an.pausado?'':(dv.estado==='div'?' div':(dv.estado==='ok'?' ok':''));
-      // BUILD 2026-08-25-J: nada fora da caixa — so a cor do link
-      const histLink = an.anuncio_mlb?'<button data-alhist="'+esc(an.anuncio_mlb)+'" class="al-histlink'+lnkCls+'" title="'+(dv.estado==='div'?'Preço publicado no ML diverge do registrado no app':(dv.estado==='ok'?'Preço publicado confere com o app':'Sem leitura do preço publicado'))+'">Histórico ('+hist.length+')</button>':'';
-      const encerrado=(an.ativo===false);
-      return '<div class="vli" style="align-items:flex-start'+((an.pausado||encerrado)?';opacity:.55;filter:grayscale(1)':'')+'">'
-        +'<div style="font-weight:700;color:var(--emuted2);min-width:18px;text-align:right;font-size:12.5px">'+(i+1)+'</div>'
-        +'<div class="vmain">'
-        +'<div class="al-line">'
-          +'<span class="al-code">'+esc(an.produto_codigo)+'</span>'
-          +'<span class="al-title">'+esc(an.titulo)+'</span>'
-          +(encerrado?'<span class="al-info" style="color:#fca5a5;border:1px solid rgba(239,68,68,.4);border-radius:6px;padding:0 6px;font-weight:700;letter-spacing:.05em" title="A varredura encontrou este anúncio encerrado/indisponível no ML">ENCERRADO NO ML</span>':'')
-          +(an.pausado?('<span class="al-info" style="color:var(--emuted);border:1px solid var(--eborder);border-radius:6px;padding:0 6px;font-weight:700;letter-spacing:.05em" title="Fora da análise até reativar">PAUSADO'+(an.pausado_em?(' · '+new Date(an.pausado_em).toLocaleDateString('pt-BR')):'')+'</span>'):'')
-        +'</div>'
-        +'<div class="al-actions">'
-          +histLink
-          +'<div data-alhistbox="'+esc(an.anuncio_mlb||'')+'" style="display:none;margin-top:6px;width:100%;max-width:640px"></div>'
-        +'</div>'
-        +'<div data-aleditbox="'+an.id+'" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--eborder)"></div>'
-        +'</div>'
-        /* BUILD 2026-08-26-B: Editar / Pausar / Remover na mesma linha, mesma largura */
-        +'<div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><button class="vbtn sm" data-aledit="'+an.id+'" style="min-width:74px">Editar</button>'+(an.pausado?('<button class="vbtn sm" data-alpause="'+an.id+'" data-alpausev="0" style="min-width:74px;background:rgba(52,211,153,.14);color:var(--eemerald)">Reativar</button>'):('<button class="vbtn sm" data-alpause="'+an.id+'" data-alpausev="1" style="min-width:74px;background:var(--epanel3);color:var(--eamber)">Pausar</button>'))+'<button class="vbtn sm" data-aldel="'+an.id+'" style="min-width:74px;background:var(--epanel3);color:var(--emuted)">Remover</button></div>'
-        +'</div>';
-    }).join('');
-    const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('última conferência: '+this.syncQuando+(this.syncOk===false?' · com erro':'')):(this.snapQuando?('último snapshot: '+this.snapQuando):'sem conferência'); // BUILD 2026-08-25-M
-    const cnt=this._g('al-anuncios-count');
-    const nEnc=lista.filter(r=>r.an.ativo===false).length, nPaus=lista.filter(r=>r.an.pausado&&r.an.ativo!==false).length, nAtvC=lista.length-nPaus-nEnc; // BUILD 2026-08-26-E
-    if(cnt) cnt.textContent = (_flt ? listaF.length+' de '+lista.length : nAtvC+' anúncio'+(nAtvC===1?'':'s')+' ativo'+(nAtvC===1?'':'s')+(nPaus?(' · '+nPaus+' pausado'+(nPaus===1?'':'s')):'')+(nEnc?(' · '+nEnc+' encerrado'+(nEnc===1?'':'s')+' no ML'):''));
+  // SELECTA-UNI01: uma linha por anúncio; ranking de visitas REAL por MLB, sem mesclar anúncios do mesmo SKU.
+  // O mesmo motor _simMargem calcula Controle, Editar e auditoria, sempre usando custo de reposição PTAX.
+  async atualizarMetricasControle(){
+    this._controleMetricas=await this._metricasVisitas();
+    this.renderAnuncios();
+    const prodMap={}; ((typeof ecom!=='undefined'&&ecom.itens)||[]).forEach(p=>{prodMap[String(p.codigo||'').trim().toUpperCase()]=p;});
+    await this.renderIntegridade((this.anuncios||[]).filter(a=>a.ativo!==false),prodMap,this._g('al-atv-integridade'));
   },
+  renderAnuncios(){
+    const box=this._g('al-anuncios'); if(!box) return;
+    const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const met=this._controleMetricas||{por:{},quando:null,velho:false};
+    const metDe=a=>(met.por||{})[this._normMlb(a.anuncio_mlb)]||{v3:0,v7:0,n3:0,n7:0,tem:false};
+    const diasDe=s=>{ const d=new Date(String(s||'').slice(0,10)+'T00:00:00'); return Number.isFinite(d.getTime())?Math.floor((Date.now()-d.getTime())/86400000):null; };
+    const periodo=this._g('al-visitas-periodo')?.value==='7'?'7':'3';
+    const asc=this._g('al-visitas-ordem')?.value==='asc';
+    const lista=(this.anuncios||[]).map(an=>({an,m:metDe(an)}));
+    lista.sort((a,b)=>{
+      const estado=x=>x.an.ativo===false?2:(x.an.pausado?1:0);
+      const x=estado(a),y=estado(b); if(x!==y) return x-y;
+      if(a.m.tem!==b.m.tem) return a.m.tem?-1:1; // sem amostra nunca é contado como zero visitas
+      const p=a.m['v'+periodo]-b.m['v'+periodo]; if(p!==0) return asc?p:-p;
+      const v7=b.m.v7-a.m.v7; if(v7!==0) return asc?-v7:v7;
+      return String(a.an.produto_codigo||'').localeCompare(String(b.an.produto_codigo||''),'pt-BR');
+    });
+    const f=(this.anunciosFiltro||'').trim().toLowerCase();
+    const rows=f?lista.filter(({an})=>[an.produto_codigo,an.titulo,an.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(f))):lista;
+    const cnt=this._g('al-anuncios-count'), msg=this._g('al-anuncios-busca-msg');
+    const ativos=lista.filter(r=>r.an.ativo!==false&&!r.an.pausado).length;
+    const paus=lista.filter(r=>r.an.ativo!==false&&r.an.pausado).length;
+    const encerr=lista.filter(r=>r.an.ativo===false).length;
+    if(cnt) cnt.textContent=ativos+' ativos'+(paus?' · '+paus+' pausados':'')+(encerr?' · '+encerr+' encerrados':'');
+    if(msg) msg.textContent=f?rows.length+' de '+lista.length:'';
+    const quando=this._g('al-metricas-quando'); if(quando) quando.textContent=met.quando?((met.velho?'⚠ ':'')+'visitas '+met.quando+(met.velho?' · leitura antiga':'')):'visitas sem leitura atual';
+    const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('ML conferido '+this.syncQuando+(this.syncOk===false?' · falhou':'')):'ML sem conferência atual';
+    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
+    this._margTabela={}; this._cardInfo={};
+    const prodMap=new Map(((typeof ecom!=='undefined'&&ecom.itens)||[]).map(p=>[String(p.codigo||'').toUpperCase(),p]));
+    const rr=rows.map(({an,m})=>{
+      const id=an.id, cod=String(an.produto_codigo||'').toUpperCase(), mlb=String(an.anuncio_mlb||'');
+      const prod=prodMap.get(cod)||null;
+      const precoCheio=(an.preco==null||an.preco==='')?NaN:Number(an.preco);
+      const promoDefinida=an.preco_promocao!=null&&an.preco_promocao!=='';
+      const promo=promoDefinida&&Number(an.preco_promocao)>0;
+      const preco=promo?Number(an.preco_promocao):precoCheio;
+      const tipo=an.tipo_anuncio==='premium'?'premium':'classico';
+      let motivo=null;
+      if(!prod) motivo='SKU sem produto no Catálogo';
+      else if(!Number.isFinite(precoCheio)||precoCheio<=0) motivo='preço cadastrado inválido';
+      else if(selectaUSD.custo(prod)==null) motivo='cotação USD/PTAX ausente';
+      else if(!(ecom?.pesoEfetivoG&&ecom.pesoEfetivoG(prod)!=null)) motivo='peso ausente';
+      else if(promoDefinida&&(!Number.isFinite(Number(an.preco_promocao))||Number(an.preco_promocao)<=0||Number(an.preco_promocao)>=precoCheio)) motivo='promoção inválida';
+      const est=promo?this._estornoPromo(an,precoCheio,preco):0;
+      const r=(!motivo)?this._simMargem(prod,preco,tipo,(ecom?.reputacao||'verde'),est,an):null;
+      const marg=(r&&r.ok)?r.margemPct*100:null;
+      this._margTabela[mlb]={marg,reason:marg==null?(motivo||(r&&r.reason)||'sem cálculo'):null};
+      const dh=diasDe(an.data_publicacao); const vtot=(this.vendas||[]).filter(v=>this._normMlb(v.anuncio_mlb)===this._normMlb(mlb)&&(!an.data_publicacao||new Date(v.data_solicitacao)>=new Date(String(an.data_publicacao).slice(0,10)+'T00:00:00'))).length;
+      this._cardInfo[mlb]={txt:(dh==null?'sem data':dh+' dias no ar')+' · '+vtot+' venda(s)',cls:(dh==null||dh<7?'novo':vtot===0?'crit':(vtot/Math.max(dh,1)<.1?'med':'ok'))};
+      const hist=(this.altHist&&this.altHist[mlb])||[];
+      const ht=hist.length?new Date(hist[0].criado_em).getTime():0;
+      const lido=this.histLido&&this.histLido[mlb] ? new Date(this.histLido[mlb]).getTime():0;
+      const naoLido=ht>0&&ht>lido;
+      const dv=this.divergencia(an); const encerrado=(an.ativo===false);
+      const stale=!!(met.velho);
+      const alertas=[];
+      if(promo){ alertas.push('<span title="promoção ativa" style="color:var(--eteal)">PROMO</span>'); if(an.promo_ml_pct==null&&!an.pausado&&an.ativo!==false) alertas.push('<span title="Estorno da promoção ML não aferido: margem conservadora" style="color:var(--eamber)">⚑ CAMPANHA</span>'); }
+      if(dv.estado==='div') alertas.push('<span title="REGISTRO ≠ ML: margem baseada no registro, conferir histórico" style="color:var(--ered)">⚠ ML</span>');
+      if(encerrado) alertas.push('<span style="color:#fca5a5">ENCERRADO</span>');
+      else if(an.pausado) alertas.push('<span style="color:var(--eamber)">PAUSADO</span>');
+      const mCor=marg==null?'var(--emuted2)':marg>=10?'var(--eemerald)':marg>=5?'var(--eamber)':'var(--ered)';
+      const metricText=m.tem?('<b>'+(periodo==='7'?m.v7:m.v3)+'</b> vis · '+(periodo==='7'?m.n7:m.n3)+' vd'):'—';
+      const metricTip=m.tem?('3d: '+m.v3+' vis / '+m.n3+' vd; 7d: '+m.v7+' vis / '+m.n7+' vd'+(stale?' · leitura de visitas antiga':'')):'Sem leitura de visitas: não equivale a zero';
+      return '<div class="slc-ann-cols slc-ann-row'+((an.pausado||encerrado)?' is-muted':'')+'" role="row">'
+       +'<span class="slc-ann-cell slc-ann-code">'+esc(cod)+'</span>'
+       +'<span class="slc-ann-cell slc-ann-name" title="'+esc(an.titulo||'')+' · MLB '+esc(mlb)+'">'+esc(an.titulo||'—')+(alertas.length?'<small>'+alertas.join(' · ')+'</small>':'')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-price" title="'+(promo?'Preço promocional vigente':'Preço cadastrado')+'">'+(Number.isFinite(preco)?preco.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+mCor+'" title="'+esc(marg==null?this._margTabela[mlb].reason:(dv.estado==='div'?'REGISTRO ≠ ML · margem não confirma preço publicado':('Provisão sobre custo PTAX atualizado; '+(marg>=10?'margem ≥ 10%':'margem abaixo do piso'))))+'">'+(marg==null?'—':marg.toFixed(1)+'%')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num" title="'+esc(metricTip)+'">'+metricText+'</span>'
+       +'<span class="slc-ann-cell"><button class="slc-ann-btn" data-aledit="'+id+'" type="button">Editar</button></span>'
+       +'<span class="slc-ann-cell">'+(mlb?'<button class="slc-ann-btn'+((dv.estado==='div'||naoLido)?' active':'')+'" data-alhist="'+esc(mlb)+'" type="button" title="'+(naoLido?'Alterações novas desde sua última leitura':'Histórico e conferência ML')+'">Histórico ('+hist.length+')</button>':'—')+'</span></div>'
+       +'<div class="slc-ann-detail" style="display:none" data-slc-detail="'+id+'">'
+       +'<div data-alhistbox="'+esc(mlb)+'" style="display:none"></div>'
+       +'<div data-aleditbox="'+id+'" style="display:none"></div></div>';
+    }).join('');
+    box.innerHTML=cols+(rr||'<div class="ph">Nenhum anúncio encontrado.</div>');
+    this.auditarMargens();
+  },
+  async renderAtivos(){ await this.atualizarMetricasControle(); }, // compatibilidade das notificações Realtime
   // BUILD 2026-08-25-I: leitura app x ML de UM anuncio. pub = preco do ultimo snapshot do ML; reg = ecom_anuncios.preco.
   // estado: 'div' (diferem), 'ok' (iguais ao centavo), 'na' (sem snapshot ou sem preco — nao se inventa cor)
   // BUILD 2026-08-26-C: divergencia = o anuncio esta na lista de divergentes da ULTIMA varredura (estado atual app x ML).
@@ -7047,7 +7068,7 @@ const ecomAlvo={
     out.estado=out.itens.length?'div':'ok'; return out; },
   toggleSug(anid, mlb){
     const box=document.querySelector('[data-alsugbox="'+anid+'"]'); if(!box) return;
-    if(box.style.display!=='none'){ box.style.display='none'; box.innerHTML=''; return; }
+    if(box.style.display!=='none'){ box.style.display='none'; box.innerHTML=''; const det=box.closest('.slc-ann-detail'); if(det && ![...det.children].some(el=>el.style.display!== 'none')) det.style.display='none'; return; }
     const res = mlb ? this.resultados[mlb] : null;
     const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const fmtDt=iso=>{ if(!iso) return ''; try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return String(iso).slice(0,16); } };
@@ -7075,11 +7096,11 @@ const ecomAlvo={
     }
     box.style.display='';
   },
-  async editAnuncio(id){ const an=this.anuncios.find(x=>String(x.id)===String(id)); if(!an) return;
+  async editAnuncio(id){ const an=this.anuncios.find(x=>String(x.id)===String(id)); if(!an) return; if(an.ativo===false){ alert('Anúncio encerrado: histórico preservado, edição bloqueada.'); return; }
     const box=document.querySelector('[data-aleditbox="'+id+'"]'); if(!box) return;
     const open=box.style.display!=='none';
     document.querySelectorAll('[data-aleditbox]').forEach(b=>{ b.style.display='none'; b.innerHTML=''; b.classList.remove('editing'); });
-    if(open) return;
+    if(open){ const det=box.closest('.slc-ann-detail'); if(det&&!Array.from(det.children).some(el=>el.style.display!=='none')) det.style.display='none'; return; }
     // Garante que catálogo, matriz de frete e comissões por categoria estejam carregados
     try{ if(typeof ecom!=='undefined'){
       if(!ecom.loaded){ await ecom.loadFreteTbl(); if(ecom.loadComissoes) await ecom.loadComissoes(); await ecom.loadProdutos(); ecom.loaded=true; }
@@ -7105,8 +7126,13 @@ const ecomAlvo={
       +'<div data-alsim="'+id+'" style="display:none"></div>'
       +'<div style="display:flex;gap:8px;align-items:center"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button><label data-alovr style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" data-ef="ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label><span class="vmsg" data-alemsg="'+id+'"></span>'
       +'<details class="msim-det"><summary>\u25B8 detalhes do cálculo</summary><div class="msim-meta2" data-msim-meta2><div class="meta-grid">—</div></div></details>'
-      +'<span data-msim-rep style="margin-left:10px"></span></div>';
-    box.style.display='';
+      +'<span data-msim-rep style="margin-left:10px"></span></div>'
+      +'<div class="slc-status-actions"><span class="faint">Situação do anúncio</span>'
+      +(an.ativo===false?'<span style="color:var(--ered)">ENCERRADO · somente histórico</span>'
+        : (an.pausado?'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="0">Reativar</button>':'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="1">Pausar</button>')
+          +'<button type="button" class="slc-ann-btn danger" data-aldel="'+id+'">Encerrar (preservar histórico)</button>')
+      +'</div>';
+    box.style.display=''; const det=box.closest('.slc-ann-detail'); if(det) det.style.display='';
     box.classList.add('editing');
     box.querySelectorAll('[data-ef="cod"],[data-ef="preco"],[data-ef="promo"]').forEach(el=>el.addEventListener('input',()=>this.renderSim(id)));
     box.querySelector('[data-ef="tipo"]').addEventListener('change',()=>{ const tv=box.querySelector('[data-tipop-view]'); if(tv) tv.textContent=(box.querySelector('[data-ef="tipo"]').value==='premium'?'Premium':'Clássico'); this.renderSim(id); }); // BUILD 2026-08-26-I: promocao herda o tipo do anuncio
@@ -7522,7 +7548,7 @@ const ecomAlvo={
   toggleHist(mlb,root){ const box=(root||document).querySelector('[data-alhistbox="'+mlb+'"]'); if(!box) return;
     // Histórico do CONTROLE = alterações da Alexia (ecom_anuncio_alteracao): data + motivo + o que mudou.
     // Pedido da Alexia (08/07): ela lembra do que FEZ, não do que foi sugerido. Estratégias ficam na Mesa.
-    if(box.style.display!=='none'){ box.style.display='none'; box.innerHTML=''; return; }
+    if(box.style.display!=='none'){ box.style.display='none'; box.innerHTML=''; const det=box.closest('.slc-ann-detail'); if(det&&!Array.from(det.children).some(el=>el.style.display!=='none')) det.style.display='none'; return; }
     const hist=(this.altHist&&this.altHist[mlb])||[];
     const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const fmtDt=iso=>{ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return String(iso).slice(0,16); } };
@@ -7553,7 +7579,10 @@ const ecomAlvo={
       }).join('');
       box.innerHTML='<div class="al-sugbox n">'+banner+'<div class="al-sugmeta">Histórico de Alterações · '+hist.length+'</div>'+infoLinha+linhas+'</div>';
     }
-    box.style.display='';
+    box.style.display=''; const det=box.closest('.slc-ann-detail'); if(det) det.style.display='';
+    const ultimo=(this.altHist&&this.altHist[mlb]&&this.altHist[mlb][0])?.criado_em||null;
+    const jaLido=this.histLido?.[mlb]||null;
+    if(ultimo&&(!jaLido||new Date(ultimo)>new Date(jaLido))) this.marcarLido(mlb);
   },
   toggleHistEstrategia(mlb){ const box=document.querySelector('[data-almesahistbox="'+mlb+'"]'); if(!box) return;
     // Histórico de ESTRATÉGIAS (ecom_resultado_anuncio) — vive na Mesa de veredito, abaixo de cada anúncio.
@@ -7658,7 +7687,24 @@ const ecomAlvo={
       this.load();
     }catch(e){ alert('Erro: '+e.message); }
   },
-  async remover(id){ if(!confirm('Remover este anúncio? (não afeta as vendas)')) return; try{ const r=await sb.from('ecom_anuncios').delete().eq('id',id); if(r.error) throw r.error; this.load(); }catch(e){ alert('Erro: '+e.message); } },
+  async remover(id){ // SELECTA-UNI01: "Encerrar" preserva registro, alterações e vínculo histórico.
+    const an=this.anuncios.find(x=>String(x.id)===String(id)); if(!an||an.ativo===false) return;
+    const motivo=prompt('Encerrar este anúncio no APP?\n\nPrimeiro encerre o anúncio no Mercado Livre. O registro e o histórico serão preservados.\n\nInforme o motivo (mínimo 3 caracteres):');
+    if(motivo==null) return;
+    if(motivo.trim().length<3){ alert('Informe um motivo de ao menos 3 caracteres.'); return; }
+    if(!confirm('Confirmar encerramento? Não apaga o anúncio, vendas ou histórico.')) return;
+    try{
+      const r=await sb.from('ecom_anuncios').update({ativo:false}).eq('id',id).eq('ativo',true).select('id');
+      if(r.error) throw r.error;
+      if(!r.data||!r.data.length){ alert('Este anúncio já foi alterado. Atualize a lista antes de encerrar.'); return; }
+      const rl=await sb.from('ecom_anuncio_alteracao').insert({anuncio_sku:an.produto_codigo||null,mlb:this._normMlb(an.anuncio_mlb),campo:'encerrado',preco_anterior:null,preco_novo:null,motivo:motivo.trim()});
+      if(rl.error){
+        const rev=await sb.from('ecom_anuncios').update({ativo:true}).eq('id',id).eq('ativo',false);
+        alert('Histórico não foi gravado. '+rl.error.message+'\n'+(rev.error?'Falha ao reverter: '+rev.error.message:'Encerramento revertido.')); return;
+      }
+      await this.load();
+    }catch(e){ alert('Falha ao encerrar: '+e.message); }
+  },
   analise:[], analiseLote:null,
   async loadAnalise(){
     try{ const r=await sb.from('ecom_analise_alvo').select('*').order('criado_em',{ascending:false}).order('indice',{ascending:false});
@@ -7686,7 +7732,7 @@ const ecomAlvo={
     const P=+preco;
     return {ok:true, recebe:P-P*r.comPct-r.frete, margem, pct:P>0?margem/P*100:0, frete:r.frete, comPct:r.comPct};
   },
-  async renderAtivos(){
+  async renderAtivosLegado(){
     const list=this._g('al-atv-list'), integ=this._g('al-atv-integridade'), cnt=this._g('al-atv-count');
     if(!list) return;
     const btn=this._g('al-atv-refresh'); if(btn&&!btn._b){ btn._b=true; btn.addEventListener('click',()=>this.renderAtivos()); }
@@ -7802,7 +7848,7 @@ const ecomAlvo={
   },
   // BUILD 2026-08-26-H: auditoria — margem pelo caminho do Editar do Controle x celula da tabela da Analise
   auditarMargens(){ const out=this._g('al-atv-audit-out'); if(!out) return;
-    const anns=(this.anuncios||[]).filter(a=>a.ativo!==false); const rep=((typeof ecom!=='undefined'&&ecom.reputacao)||'verde');
+    const flt=(this.anunciosFiltro||'').trim().toLowerCase(); const anns=(this.anuncios||[]).filter(a=>a.ativo!==false && (!flt||[a.produto_codigo,a.titulo,a.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(flt)))); const rep=((typeof ecom!=='undefined'&&ecom.reputacao)||'verde');
     const itens=((typeof ecom!=='undefined'&&ecom.itens)||[]);
     const iguais=[], div=[], semCalc=[];
     anns.forEach(an=>{ const mlb=String(an.anuncio_mlb||''); const cod=String(an.produto_codigo||'').trim().toUpperCase();
@@ -7825,7 +7871,7 @@ const ecomAlvo={
       else div.push(cod+' '+mlb+' · Controle '+f(ctrl)+(motivo?' ('+motivo+')':'')+' · Análise '+f(tab.marg)+(tab.reason?' ('+tab.reason+')':''));
     });
     const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    out.innerHTML='<b>'+anns.length+'</b> anúncio(s) · <span style="color:var(--eemerald)"><b>'+iguais.length+'</b> iguais</span> · <span style="color:'+(div.length?'#f87171':'var(--emuted)')+'"><b>'+div.length+'</b> divergentes</span> · <span style="color:var(--emuted)"><b>'+semCalc.length+'</b> sem cálculo</span>'
+    out.innerHTML='Conferência automática PTAX · <b>'+anns.length+'</b> anúncio(s) · <span style="color:var(--eemerald)"><b>'+iguais.length+'</b> iguais</span> · <span style="color:'+(div.length?'#f87171':'var(--emuted)')+'"><b>'+div.length+'</b> divergentes</span> · <span style="color:var(--emuted)"><b>'+semCalc.length+'</b> sem cálculo</span>'
       +(div.length?'<div style="margin-top:6px;color:#fca5a5">'+div.map(esc).join('<br>')+'</div>':'')
       +(semCalc.length?'<div style="margin-top:6px;color:var(--emuted)">'+semCalc.map(esc).join('<br>')+'</div>':'');
     out.style.display='block'; },
@@ -8769,7 +8815,7 @@ $$('.ecom-subtab').forEach(b=>b.addEventListener('click',()=>{
     const ed=e.target.closest('[data-aledit]'); if(ed){ ecomAlvo.editAnuncio(ed.dataset.aledit); return; }
     const pz=e.target.closest('[data-alpause]'); if(pz){ ecomAlvo.pausar(pz.dataset.alpause, pz.dataset.alpausev==='1'); return; }
     const sv=e.target.closest('[data-alsave]'); if(sv){ ecomAlvo.salvarEdicao(sv.dataset.alsave); return; }
-    const cc=e.target.closest('[data-alcancel]'); if(cc){ const id=cc.dataset.alcancel; const box=document.querySelector('[data-aleditbox="'+id+'"]'); if(box){ box.style.display='none'; box.innerHTML=''; box.classList.remove('editing'); } return; }
+    const cc=e.target.closest('[data-alcancel]'); if(cc){ const id=cc.dataset.alcancel; const box=document.querySelector('[data-aleditbox="'+id+'"]'); if(box){ box.style.display='none'; box.innerHTML=''; box.classList.remove('editing'); const det=box.closest('.slc-ann-detail'); if(det&&!Array.from(det.children).some(el=>el.style.display!=='none')) det.style.display='none'; } return; }
     const h=e.target.closest('[data-alhist]'); if(h){ ecomAlvo.toggleHist(h.dataset.alhist, ecomAlvo._g('al-anuncios')); return; } // BUILD 2026-08-26-F: escopo do Controle
     const sg=e.target.closest('[data-alsug]'); if(sg){ ecomAlvo.toggleSug(sg.dataset.anid, sg.dataset.alsug); return; }
   });
@@ -8779,6 +8825,7 @@ $$('.ecom-subtab').forEach(b=>b.addEventListener('click',()=>{
   const aud=ecomAlvo._g('al-atv-audit'); if(aud) aud.addEventListener('click',()=>ecomAlvo.auditarMargens()); // BUILD 2026-08-26-H
   const aex=ecomAlvo._g('al-anuncios-export'); if(aex) aex.addEventListener('click',async()=>{ const p=aex.textContent; aex.disabled=true; aex.textContent='gerando\u2026'; try{ if(typeof ecom!=='undefined'&&!ecom.loaded){ await ecom.loadFreteTbl(); await ecom.loadComissoes(); await ecom.loadProdutos(); ecom.loaded=true; } ecomAlvo.exportarControleMd(); }catch(e){ alert('Erro no export: '+e.message); } aex.disabled=false; aex.textContent=p; }); // BUILD 2026-09-10-A
   const arf=ecomAlvo._g('al-anuncios-refresh'); if(arf) arf.addEventListener('click',async()=>{ const prev=arf.textContent; arf.disabled=true; arf.textContent='conferindo no ML\u2026'; let okSync=true; try{ await ecomAlvo.conferirAgora(); }catch(e){ okSync=false; console.warn('conferirAgora:',e.message); } try{ await ecomAlvo.load(); arf.textContent=okSync?'\u2713 conferido':'\u2713 recarregado (ML indisponível)'; }catch(e){ arf.textContent='erro ao atualizar'; } setTimeout(()=>{ arf.disabled=false; arf.textContent=prev; },1800); }); // BUILD 2026-08-25-M
+  ['al-visitas-periodo','al-visitas-ordem'].forEach(k=>{ const el=document.getElementById(k); if(el) el.addEventListener('change',()=>ecomAlvo.renderAnuncios()); });
   const bar=document.getElementById('alsubbar'); if(bar) bar.addEventListener('click',e=>{ const b=e.target.closest('.alsub-btn'); if(!b) return;
     const tgt=b.dataset.alsub;
     document.querySelectorAll('#ecom-sub-alvo .alsub').forEach(p=>{ p.style.display=(p.id==='alsub-'+tgt)?'':'none'; });
@@ -10275,7 +10322,6 @@ checkSession();
       try{
         if(doA){ const r=await sb.from('ecom_anuncios').select('*');
           if(!r.error && typeof ecomAlvo!=='undefined'){ ecomAlvo.anuncios=r.data||[];
-            if(ecomAlvo.renderAnuncios) ecomAlvo.renderAnuncios();
             if(ecomAlvo.renderAtivos) ecomAlvo.renderAtivos();
             if(ecomAlvo.renderOrfaos) ecomAlvo.renderOrfaos(); /* BUILD 2026-10-24-A */ } }
         if(doP){ if(typeof ecom!=='undefined' && ecom.loaded){ await ecom.loadProdutos(); if(ecom.render) ecom.render(); }
@@ -10654,7 +10700,7 @@ window.fiscal = (function(){
 // =====================================================================
 const shopeeTab={
   // BUILD 2026-09-15-A · paridade com o ML (reconstrucao do 26-W orfao sobre a base 11-C)
-  loaded:false, subtab:'alvo', taxas:[], anuncios:[], custos:{}, vendas:[], alteracoes:[], lido:{},
+  loaded:false, subtab:'alvo', taxas:[], anuncios:[], encerrados:[], custos:{}, vendas:[], alteracoes:[], lido:{},
   mes:null, mesRl:null, editId:null, ctlEditId:null, prodAl:null, prodVd:null, prodCt:null, histAviso:false,
   FIXOS:{get IMPOSTO(){ return (typeof ecom!=="undefined" && ecom.impostoPrecificacaoPct ? ecom.impostoPrecificacaoPct() : SELECTA_TAXA_PRECIFICACAO.percentual)/100; }, COLCHAO:0.06, COLCHAO_PRECIFICACAO:0, PISO:10},
   _g:id=>document.getElementById(id),
@@ -10712,11 +10758,11 @@ const shopeeTab={
     try{
       const [tx,an,vd]=await Promise.all([
         sb.from('ecom_shopee_taxas').select('*').order('faixa_min'),
-        sb.from('ecom_shopee_anuncios').select('*').eq('ativo',true).order('criado_em'),
+        sb.from('ecom_shopee_anuncios').select('*').order('criado_em'),
         sb.from('ecom_shopee_vendas').select('*').order('data_solicitacao',{ascending:false})
       ]);
       if(tx.error||an.error||vd.error) throw (tx.error||an.error||vd.error);
-      this.taxas=tx.data||[]; this.anuncios=an.data||[]; this.vendas=vd.data||[];
+      this.taxas=tx.data||[]; this.anuncios=(an.data||[]).filter(a=>a.ativo!==false); this.encerrados=(an.data||[]).filter(a=>a.ativo===false); this.vendas=vd.data||[];
       await this.loadCustos(); await this.loadHist();
       this.loaded=true; this.renderAll();
       if(!this.taxas.length) this.toast('ecom_shopee_taxas vazia — aplique o SQL 16.',true);
@@ -10740,7 +10786,7 @@ const shopeeTab={
     }catch(e){ console.warn('shopee lido:',e.message||e); }
   },
   histDo(id){ return this.alteracoes.filter(h=>h.anuncio_id===id); },
-  renderAll(){ this.renderAnalise(); this.renderControle(); this.renderAEnviar(); this.renderImpInfo(); this.renderVendas(); this.renderRelatorios(); this.renderHist(); this.sim(); },
+  renderAll(){ this.renderParametros(); this.renderAnalise(); this.renderControle(); this.renderAEnviar(); this.renderImpInfo(); this.renderVendas(); this.renderRelatorios(); this.renderHist(); this.sim(); },
 
   // ---------- subnav ----------
   switchSub(s){ this.subtab=s;
@@ -10815,9 +10861,18 @@ const shopeeTab={
     ['shp-al-cod','shp-al-item','shp-al-tit','shp-al-preco','shp-al-promo','shp-al-pub'].forEach(i=>this._g(i).value='');
     this._g('shp-al-camp').value='0'; this._g('shp-al-echo').textContent=''; this._g('shp-al-echo').className='hintline';
     this._g('shp-al-cancel').style.display='none'; this._g('shp-al-save').textContent='Cadastrar anúncio'; this.sim(); },
-  async reloadAnuncios(){ const {data,error}=await sb.from('ecom_shopee_anuncios').select('*').eq('ativo',true).order('criado_em');
-    if(!error){ this.anuncios=data||[]; await this.loadCustos(); await this.loadHist(); this.renderAnalise(); this.renderControle(); } },
+  async reloadAnuncios(){ const {data,error}=await sb.from('ecom_shopee_anuncios').select('*').order('criado_em');
+    if(!error){ this.anuncios=(data||[]).filter(a=>a.ativo!==false); this.encerrados=(data||[]).filter(a=>a.ativo===false); await this.loadCustos(); await this.loadHist(); this.renderParametros(); this.renderAnalise(); this.renderControle(); } },
 
+  renderParametros(){
+    const box=this._g('shp-param-resumo'); if(!box) return;
+    const tt=(this.taxas||[]).slice().sort((a,b)=>Number(a.faixa_min)-Number(b.faixa_min));
+    const f=n=>Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    box.innerHTML='<div style="margin-bottom:8px">Imposto provisionado '+(this.FIXOS.IMPOSTO*100).toFixed(2)+'% · piso mínimo '+this.FIXOS.PISO+'% · colchão comercial 0%. Tarifas conforme <b>ecom_shopee_taxas</b>; destaque adiciona 2,5 p.p.</div>'
+     +(tt.length?'<table><thead><tr><th>Faixa</th><th>Comissão</th><th>Tarifa fixa</th></tr></thead><tbody>'
+       +tt.map(t=>'<tr><td>'+this.esc(t.rotulo||('R$ '+f(t.faixa_min)+' a '+(t.faixa_max==null?'mais':f(t.faixa_max))))+'</td><td>'+f(t.comissao_pct)+'%</td><td>R$ '+f(t.taxa_fixa)+'</td></tr>').join('')+'</tbody></table>'
+      :'<div style="color:var(--eamber)">Tabela de tarifas indisponível. As margens não podem ser validadas.</div>');
+  },
   // ---------- ANÁLISE COMERCIAL (Igor · leitura; verde+topo = alteracao apos ultima leitura) ----------
   _anOrdenados(){
     const ult=a=>{ const h=this.histDo(a.id); return h.length?h[0].criado_em:''; };
@@ -10875,7 +10930,8 @@ const shopeeTab={
     const sel=origem==='an'?'[data-anhist="'+id+'"]':'[data-cthist="'+id+'"]';
     const row=document.querySelector('#tab-shopee '+sel); if(!row) return;
     const abre=row.style.display==='none'; row.style.display=abre?'':'none';
-    if(abre&&origem==='an'){
+    const det=row.closest('.slc-ann-detail'); if(det) det.style.display=abre?'':(det.querySelector('[data-cteditbox]')?.style.display==='none'?'none':'');
+    if(abre){
       const agora=new Date().toISOString(); this.lido[id]=agora;
       const tr=document.querySelector('#tab-shopee [data-anrow="'+id+'"]'); if(tr) tr.classList.remove('verde');
       try{ const r=await sb.from('ecom_shopee_anuncio_lido').upsert({anuncio_id:id,lido_em:agora,por:this.quem()},{onConflict:'anuncio_id'});
@@ -10886,38 +10942,42 @@ const shopeeTab={
   // ---------- CONTROLE DE ANÚNCIOS (Alexia · Editar com motivo, gate ao vivo, Encerrar) ----------
   ctlFiltro:'',
   renderControle(){
-    // BUILD 2026-09-15-K: espelho do renderAnuncios do Controle ML — .vli | Nº | .vmain(.al-line, .al-actions, editbox) | Editar / Pausar|Reativar / Encerrar
     const box=this._g('shp-ct-list'); if(!box) return;
     const cnt=this._g('shp-ct-count'), bmsg=this._g('shp-ct-busca-msg'), sq=this._g('shp-ct-quando');
-    if(sq) sq.textContent='sem conferência automática · canal manual';
-    if(!this.anuncios.length){ box.innerHTML='<div class="ph">nenhum anúncio cadastrado</div>'; if(cnt) cnt.textContent=''; if(bmsg) bmsg.textContent=''; return; }
-    const lista=this.anuncios.map(a=>{ const ci=this._infoAnuncio(a); return {an:a,dias:ci.dias,vendas:ci.vendas,ci}; });
-    lista.sort((a,b)=>((a.an.pausado?1:0)-(b.an.pausado?1:0))||(b.vendas-a.vendas)||((b.dias==null?-1:b.dias)-(a.dias==null?-1:a.dias)));
+    if(sq) sq.textContent='Sem integração de visitas · custos PTAX atualizados ao carregar';
+    const all=[...(this.anuncios||[]),...(this.encerrados||[])];
     const flt=(this.ctlFiltro||'').trim().toLowerCase();
-    const listaF=flt?lista.filter(r=>String(r.an.codigo||'').toLowerCase().includes(flt)):lista;
-    if(bmsg) bmsg.textContent=flt?(listaF.length+' de '+lista.length):'';
-    const nPaus=lista.filter(r=>r.an.pausado).length, nAtv=lista.length-nPaus;
-    if(cnt) cnt.textContent=flt?(listaF.length+' de '+lista.length):(nAtv+' anúncio'+(nAtv===1?'':'s')+' ativo'+(nAtv===1?'':'s')+(nPaus?(' · '+nPaus+' pausado'+(nPaus===1?'':'s')):''));
-    if(flt&&!listaF.length){ box.innerHTML='<div class="ph">nenhum anúncio com o código «'+this.esc(String(this.ctlFiltro).trim())+'»</div>'; return; }
-    box.innerHTML=listaF.map((row,i)=>{ const a=row.an, n=this.histDo(a.id).length;
-      const edit=this.ctlEditId===a.id?this.ctlEditHtml(a):'';
-      const btnPause=a.pausado
-        ?'<button class="vbtn sm" style="min-width:74px;background:rgba(52,211,153,.14);color:var(--eemerald)" onclick="shopeeTab.pausar('+a.id+',false)">Reativar</button>'
-        :'<button class="vbtn sm" style="min-width:74px;background:var(--epanel3);color:var(--eamber)" onclick="shopeeTab.pausar('+a.id+',true)">Pausar</button>';
-      return '<div class="vli" style="align-items:flex-start'+(a.pausado?';opacity:.55;filter:grayscale(1)':'')+'">'
-        +'<div style="font-weight:700;color:var(--emuted2);min-width:18px;text-align:right;font-size:12.5px">'+(i+1)+'</div>'
-        +'<div class="vmain">'
-        +'<div class="al-line"><span class="al-code">'+this.esc(a.codigo)+'</span><span class="al-title">'+this.esc(a.titulo)+'</span>'
-          +(a.pausado?('<span class="al-info" style="color:var(--emuted);border:1px solid var(--eborder);border-radius:6px;padding:0 6px;font-weight:700;letter-spacing:.05em" title="Fora da análise até reativar">PAUSADO'+(a.pausado_em?(' · '+new Date(a.pausado_em).toLocaleDateString('pt-BR')):'')+'</span>'):'')
-        +'</div>'
-        +'<div class="al-actions"><button class="al-histlink" onclick="shopeeTab.toggleHist('+a.id+',\'ct\')">Histórico ('+n+')</button>'
-          +'<div data-cthist="'+a.id+'" style="display:none;margin-top:6px;width:100%;max-width:640px">'+this.histHtml(a)+'</div></div>'
-        +'<div data-cteditbox="'+a.id+'" style="'+(edit?'':'display:none;')+'margin-top:8px;padding-top:8px;border-top:1px solid var(--eborder)">'+edit+'</div>'
-        +'</div>'
-        +'<div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><button class="vbtn sm" style="min-width:74px" onclick="shopeeTab.ctlEditar('+a.id+')">Editar</button>'+btnPause
-        +'<button class="vbtn sm" style="min-width:74px;background:var(--epanel3);color:var(--emuted)" onclick="shopeeTab.ctlEncerrar('+a.id+')">Encerrar</button></div>'
-        +'</div>';
+    const lista=all.filter(a=>!flt||[a.codigo,a.titulo,a.shopee_item_id].some(x=>String(x||'').toLowerCase().includes(flt)));
+    lista.sort((a,b)=>{
+      const st=x=>x.ativo===false?2:x.pausado?1:0;
+      return st(a)-st(b)||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR')||Number(a.id)-Number(b.id);
+    });
+    const nAtv=this.anuncios.filter(a=>!a.pausado).length,nPaus=this.anuncios.length-nAtv,nEnc=this.encerrados.length;
+    if(cnt) cnt.textContent=nAtv+' ativos'+(nPaus?' · '+nPaus+' pausados':'')+(nEnc?' · '+nEnc+' encerrados':'');
+    if(bmsg) bmsg.textContent=flt?lista.length+' de '+all.length:'';
+    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
+    const linhas=lista.map(a=>{
+      const ativo=a.ativo!==false, ci=this._infoAnuncio(a),pv=(a.preco!=null&&a.preco!==''?this.pvDe(a):NaN),custo=this.custos[a.codigo];
+      const m=this.margemDe(pv,!!a.campanha,custo),pct=m?m.pct:null;
+      const n=this.histDo(a.id).length,edit=this.ctlEditId===a.id?this.ctlEditHtml(a):'';
+      const cor=pct==null?'var(--emuted2)':pct>=10?'var(--eemerald)':pct>=5?'var(--eamber)':'var(--ered)';
+      const status=(!ativo?'ENCERRADO':a.pausado?'PAUSADO':a.preco_promocao?'PROMO':'');
+      const histNov=this.histDo(a.id)[0], lido=this.lido[a.id]; const naoLido=!!(histNov&&(!lido||histNov.criado_em>lido));
+      return '<div class="slc-ann-cols slc-ann-row'+((!ativo||a.pausado)?' is-muted':'')+'" role="row">'
+       +'<span class="slc-ann-cell slc-ann-code">'+this.esc(a.codigo)+'</span>'
+       +'<span class="slc-ann-cell slc-ann-name" title="'+this.esc(a.titulo||'')+' · Item '+this.esc(a.shopee_item_id||'—')+'">'+this.esc(a.titulo||'—')+(status?'<small>'+status+'</small>':'')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-price">'+(Number.isFinite(pv)?this.fmt(pv):'—')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+cor+'" title="'+(m?'Calculada pelo motor Shopee com reposição PTAX':'Custo/PTAX ou tarifa não disponível: conferir')+'">'+(pct==null?'—':pct.toFixed(1)+'%')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num" title="Sem integração de visitas Shopee; não confundir com vendas">— <span style="color:var(--emuted2);font-size:10px">vis.</span></span>'
+       +'<span class="slc-ann-cell">'+(ativo?'<button class="slc-ann-btn" onclick="shopeeTab.ctlEditar('+a.id+')">Editar</button>':'<span class="faint">—</span>')+'</span>'
+       +'<span class="slc-ann-cell"><button class="slc-ann-btn'+(naoLido?' active':'')+'" onclick="shopeeTab.toggleHist('+a.id+',\'ct\')">Histórico ('+n+')</button></span>'
+       +'</div><div class="slc-ann-detail" data-slc-detail="'+a.id+'" style="'+(edit?'':'display:none;')+'">'
+       +'<div data-cthist="'+a.id+'" style="display:none">'+this.histHtml(a)+'</div>'
+       +'<div data-cteditbox="'+a.id+'" style="'+(edit?'':'display:none')+'">'+edit+'</div></div>';
     }).join('');
+    box.innerHTML=cols+(linhas||'<div class="ph">Nenhum anúncio encontrado.</div>');
+    const audit=this._g('shp-ct-audit');
+    if(audit){ const visiveis=lista.filter(a=>a.ativo!==false); const bad=visiveis.filter(a=>!this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo])); audit.textContent=bad.length?'⚠ '+bad.length+' margem(ns) sem validação':'✓ '+visiveis.length+' margem(ns) recalculadas · PTAX'; audit.style.color=bad.length?'var(--eamber)':'var(--eemerald)'; }
     if(this.ctlEditId!=null){ this.ctlSim(); const a=this.anuncios.find(x=>x.id===this.ctlEditId); if(a) this.echoProduto(a.codigo,'shp-ct-echo','prodCt'); }
   },
   // BUILD 2026-09-15-K: espelho do exportarControleMd do ML — lista da tela, margem do motor (margemDe), sem calculo paralelo
@@ -10956,7 +11016,10 @@ const shopeeTab={
       +'<button class="vbtn sm" style="background:var(--epanel3);color:var(--emuted)" onclick="shopeeTab.ctlEditar('+a.id+')">Cancelar</button>'
       +'<label id="shp-ct-ovrlbl" style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" id="shp-ct-ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label>'
       +'<span class="hintline" id="shp-ct-msg" style="margin:0"></span>'
-      +'<details class="msim-det"><summary>▸ detalhes do cálculo</summary><div class="msim-meta2" id="shp-ct-meta"><div class="meta-grid">—</div></div></details></div>';
+      +'<details class="msim-det"><summary>▸ detalhes do cálculo</summary><div class="msim-meta2" id="shp-ct-meta"><div class="meta-grid">—</div></div></details></div>'
+      +'<div class="slc-status-actions"><span class="faint">Situação do anúncio</span>'
+      +(a.pausado?'<button class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',false)">Reativar</button>':'<button class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',true)">Pausar</button>')
+      +'<button class="slc-ann-btn danger" onclick="shopeeTab.ctlEncerrar('+a.id+')">Encerrar (preservar histórico)</button></div>';
   },
   ctlEditar(id){ this.ctlEditId=(this.ctlEditId===id)?null:id; this.prodCt=null; this.renderControle(); },
   _ctlPaint(sel,m,vigente){
@@ -11487,12 +11550,8 @@ const shopeeTab={
     g('shp-al-camp').addEventListener('change',()=>this.sim());
     g('shp-al-save').addEventListener('click',()=>this.salvarAnuncio());
     g('shp-al-cancel').addEventListener('click',()=>this.limparAnuncio());
-    g('shp-an-refresh').addEventListener('click',()=>this.reloadAnuncios());
-    const ab=this._g('shp-alsubbar'); if(ab) ab.addEventListener('click',e=>{ const b=e.target.closest('[data-shpalsub]'); if(!b) return;
-      ab.querySelectorAll('[data-shpalsub]').forEach(x=>x.classList.toggle('active',x===b)); // BUILD 2026-09-15-G: padrao ML
-      const t=b.dataset.shpalsub;
-      this._g('shp-sub-analise').style.display=(t==='analise')?'':'none';
-      this._g('shp-sub-controle').style.display=(t==='controle')?'':'none'; }); // BUILD 2026-09-15-C
+    // SELECTA-UNI01: refresh passou para botão único shp-ct-refresh.
+    // Submenus de Análise/Controle fundidos; um único painel Alvo.
     g('shp-ct-refresh').addEventListener('click',()=>this.reloadAnuncios());
     const cb=g('shp-ct-busca'); if(cb) cb.addEventListener('input',()=>{ this.ctlFiltro=cb.value; this.renderControle(); }); // BUILD 2026-09-15-K
     const cc=g('shp-ct-busca-clear'); if(cc) cc.addEventListener('click',()=>{ this.ctlFiltro=''; if(cb) cb.value=''; this.renderControle(); });
