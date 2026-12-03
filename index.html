@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-03-ALVO-CAD02 | ML/Shopee Cadastro de anuncio recolhido por padrao, abre no clique; mesma UI nas plataformas; atalhos de pre-preenchimento ML reabrem automaticamente; preserva campos, motor de margem, validacoes e historicos; zero SQL/Edge. -->
 <!-- BUILD 2026-12-03-ALVO-UNI01 | Alvo ML/Shopee unificados: Cadastro, Parametros, Fretes, Anuncios ativos; linhas compactas SKU/Produto/Preco/Margem/Metricas/Editar/Historico; ML visitas 3/7d + maior/menor, Shopee sem visitas indisponiveis; historico/encerramento sem DELETE; margem PTAX vigente, auditoria automatica; sem SQL/Edge. -->
 <!-- BUILD 2026-11-29-FIN-MP-CARD02 | ML Relatorios: substitui KPI "Capital de giro preso" por custo real de antecipacao MP (eventos fee-release_in_advance da competencia, com cobertura de extrato); ajusta Termometro ML para resultado gerencial sem deducao de colchao historico e com taxa MP uma vez; mantem receitas pendentes fora do resultado; notas legadas atualizadas. Shopee: apresenta lucro sem reserva comercial historica no relatorio (alinha Financeiro consolidado), preservando calculos e registros originais. NENHUM SQL/Edge/cron, nenhuma tabela alterada. -->
 <!-- BUILD 2026-11-26-FIN-MP-ANT01 | Eventos fee-release_in_advance do extrato MP entram como custo financeiro real por mes da cobranca; importacao CSV por SOURCE_ID sem duplicacao; nao usar 5% de precificacao como taxa efetiva. Lançamentos manuais antigos de antecipacao MP ficam preservados e fora da soma, pendentes de conciliacao. Junho/julho fora do operacional; saldo e previsoes MP continuam removidos. Requer SQL MP-ANTEC-01 antes do index. -->
@@ -1958,8 +1959,9 @@
     <div class="slc-page-heading">Controle de Anúncios</div>
 <!-- ============ ANÁLISE COMERCIAL (Igor · leitura) ============ -->
   <div id="shp-sub-analise">
-    <div class="ecard" style="margin-bottom:12px;border-color:var(--eteal);border-width:1px">
-      <h3 style="color:var(--eemerald)">Cadastro de anúncio Shopee</h3>
+    <div class="ecard slc-cadastro-card" style="margin-bottom:12px;border-color:var(--eteal);border-width:1px">
+      <details id="shp-cadastro-details">
+        <summary><h3>Cadastro de anúncio</h3></summary>
       <div class="vrow3" style="margin-bottom:2px">
         <div class="efield"><label>Código Produto *</label><input class="vinput mono" id="shp-al-cod" placeholder="SSD-0001" style="text-transform:uppercase"></div>
         <div class="efield"><label>Item ID Shopee *</label><input class="vinput mono" id="shp-al-item" inputmode="numeric" placeholder="ex.: 26082210123"></div>
@@ -1984,6 +1986,7 @@
         <button class="vbtn sm" id="shp-al-cancel" style="display:none">Cancelar edição</button>
         <span class="hintline" id="shp-al-msg" style="margin:0"></span>
       </div>
+      </details>
     </div>
     <div class="ecard slc-settings-card">
       <details id="shp-param-details"><summary><h3>Parâmetros comerciais</h3></summary>
@@ -2673,8 +2676,9 @@
       <!-- BUILD 30/07-B: cards vindos da ex-aba Simulador (ids preservados) -->
     <!-- BUILD 2026-08-08-C: cards Parâmetros comerciais + Cadastrar produto MOVIDOS para a aba Catálogo (ids preservados) -->
 
-      <div class="ecard" style="margin-bottom:12px;padding:12px 14px;border-color:var(--eteal);border-width:1px">
-        <h3 style="color:var(--eemerald)">Cadastro de anúncio</h3>
+      <div class="ecard slc-cadastro-card" style="margin-bottom:12px;padding:12px 14px;border-color:var(--eteal);border-width:1px">
+        <details id="ml-cadastro-details">
+          <summary><h3>Cadastro de anúncio</h3></summary>
         <div class="vrow3" style="margin-bottom:2px">
           <div class="efield"><label>Código Produto *</label><input class="vinput mono" id="al-cod" placeholder="SSD-0001" style="text-transform:uppercase"></div>
           <div class="efield"><label>Nº do anúncio · MLB *</label><input class="vinput mono" id="al-mlb" placeholder="MLB4811359527 ou 4811359527"></div>
@@ -2695,6 +2699,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><button class="vbtn" id="al-cadastrar" style="padding:8px 18px">Cadastrar anúncio</button><div class="vmsg" id="al-amsg" style="margin:0"></div></div>
 
+        </details>
       </div>
       <!-- BUILD 2026-08-08-J: Parametros comerciais MOVIDOS da sub-aba propria (extinta) p/ dentro da Analise Comercial, junto ao Cadastro de anuncio — simulacao de acoes comerciais com os parametros a mao -->
     <!-- PARÂMETROS -->
@@ -2841,6 +2846,16 @@
 #fin-desp-overlay .fin-desp-actions button.primary{background:#0b805e;border-color:#10b981;color:#fff;font-weight:700}
 #tab-financeiro .fin-desp-result{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;color:#6ee7b7}
 @media(max-width:650px){#fin-desp-overlay .fin-desp-fields{grid-template-columns:1fr}#tab-financeiro .fin-desp-compact{font-size:11px}}
+
+/* SELECTA 03/12: cadastro em quadrante recolhivel, simetrico entre ML e Shopee. */
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card{padding:10px 13px}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card details>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;user-select:none;list-style:none;min-height:22px;color:var(--eemerald)}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card summary::-webkit-details-marker{display:none}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card summary h3{display:inline;margin:0;color:var(--eemerald);font-size:13px;line-height:1.5}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card summary::after{content:'▾';font-size:16px;color:var(--eteal);transition:transform .16s ease}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card details[open]>summary::after{transform:rotate(180deg)}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card details[open]>summary{margin-bottom:10px}
+:is(#tab-ecommerce,#tab-shopee) .slc-cadastro-card summary:focus-visible{outline:2px solid var(--eteal);outline-offset:4px;border-radius:4px}
 
 /* BUILD SELECTA 03/12: controle de anuncios unico (ML + Shopee). Uma linha, detalhes expandidos sob demanda. */
 :is(#tab-ecommerce,#tab-shopee) .slc-page-heading{font-size:14px;font-weight:750;color:var(--etxt);margin:0 0 10px;border-left:3px solid var(--eteal);padding-left:9px}
@@ -4745,6 +4760,7 @@ const ecom = {
   // BUILD 30/07-B: pré-preenche o Cadastro de anúncio a partir do produto recém-gravado. TUDO editável; MLB manual.
   prefillAnuncio(p){ try{
       const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v==null?'':v; };
+      const cadDetails=document.getElementById('ml-cadastro-details'); if(cadDetails) cadDetails.open=true;
       set('al-cod', p.codigo);
       set('al-tit', [p.produto,p.marca,p.modelo,p.capacidade].filter(Boolean).join(' '));
       set('al-preco', ''); // BUILD 2026-10-16-A: preco e tipo nascem no anuncio (regras da plataforma), nao no produto
@@ -6780,6 +6796,7 @@ const ecomAlvo={
     }catch(e){ alert('Erro ao trocar o MLB: '+(e.message||e)); }
     finally{ this._orfBusy=false; } },
   cadastrarOrfao(mlb){ const o=(this._orfaosVivos()||[]).find(x=>this._normMlb(x.mlb)===this._normMlb(mlb)); if(!o){ alert('Anúncio não está mais na lista — clique 🔄 Atualizar no Controle.'); return; }
+    const cadDetails=this._g('ml-cadastro-details'); if(cadDetails) cadDetails.open=true;
     const bt=document.querySelector('#al-cod'); if(bt) bt.scrollIntoView({block:'center',behavior:'smooth'}); // Cadastro no Controle unificado
     const set=(i,v)=>{ const el=this._g(i); if(el) el.value=(v==null?'':v); };
     set('al-cod',o.sku||''); set('al-mlb',this._normMlb(o.mlb)); set('al-tit',o.titulo||'');
