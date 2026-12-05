@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-ALVO-USD05 | Alvo ML/Shopee: popover custo cadastrado em USD, liquido ML apos provisao MP (sem mexer no motor), revisao USD 5 dias e aviso vermelho no link detalhes, remove selo reputacao apenas do Editar. Catalogo revisao 5d. Sem SQL/Edge; logs, margem, historicos e fretes preservados. -->
 <!-- BUILD 2026-12-05-CORR08A | Financeiro central via RPC SELECTA-FIN-V1; cobertura e referencia fiscal, sem fallback local; relatorios dos canais e Fiscal legados ainda pendentes. Sem SQL/Edge/cron. -->
 <!-- BUILD 2026-12-05-CORR07E | Paginacao com contagem exata e chaves estaveis; falha visivel sem base fiscal parcial; sem alteracao de formulas, gravacoes, SQL ou Edge. Integracao RPC em etapa seguinte. -->
 <!-- BUILD 2026-12-03-ALVO-CAD02 | ML/Shopee Cadastro de anuncio recolhido por padrao, abre no clique; mesma UI nas plataformas; atalhos de pre-preenchimento ML reabrem automaticamente; preserva campos, motor de margem, validacoes e historicos; zero SQL/Edge. -->
@@ -4283,6 +4284,7 @@ function generatePDFs() {
 // =====================================================================
 // BUILD 2026-11-11-USD: cotacao de reposicao, separada de registros historicos.
 // A mesma regra de validade (7 dias) e usada em ecom_vw_custo_reposicao.
+const SELECTA_PRAZO_REVISAO_USD_DIAS = 5; // Nova periodicidade: alerta de preco USD, NAO muda PTAX nem custos historicos.
 const selectaUSD = {
   ptax:null, data:null, atualizado:0, erro:'',
   dataSP(){ return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); },
@@ -4521,13 +4523,13 @@ const ecom = {
   updateCount(){ const vis=this.itens.filter(it=>this.isVis(it)).length;
     this._g('ecom-flt-count').textContent=(this.fCod||this.fCat||this.fCustoPendente)?`${vis} de ${this.itens.length} itens`:`${this.itens.length} itens no banco`;
     const pend=this.itens.filter(it=>this.revisaoVencida(it)).length; const aviso=this._g('ecom-custo-resumo');
-    if(aviso){ aviso.className='custo-resumo'+(pend?' pendente':''); aviso.textContent=pend?`● ${pend} preço(s) USD sem conferência válida`:'✓ Preços USD revisados nos últimos 10 dias'; }
+    if(aviso){ aviso.className='custo-resumo'+(pend?' pendente':''); aviso.textContent=pend?`● ${pend} preço(s) USD sem conferência válida`:'✓ Preços USD revisados nos últimos '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias'; }
     const fx=this._g('ecom-ptax-hoje'); if(fx){ fx.textContent=selectaUSD.rotulo(); fx.style.color=selectaUSD.valido()?'var(--eteal)':'var(--ered)'; } },
 
   // BUILD 2026-11-11-A: a data de alteracao geral atualizado_em NAO serve de prova da revisao do custo.
   // custo_usd_revisado_em e a conferencia do preco em USD, nao a cotacao PTAX.
   revisaoVencida(it){ const d=it&&it.custo_usd!=null&&it.custo_usd_revisado_em?new Date(it.custo_usd_revisado_em).getTime():NaN;
-    return !Number.isFinite(d)||(Date.now()-d)>10*24*60*60*1000; },
+    return !Number.isFinite(d)||(Date.now()-d)>SELECTA_PRAZO_REVISAO_USD_DIAS*24*60*60*1000; },
   revisaoData(it){ const d=it&&it.custo_usd_revisado_em?new Date(it.custo_usd_revisado_em):null;
     return d&&Number.isFinite(d.getTime())?d.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'sem revisão'; },
   revisaoDataHora(iso){ const d=iso?new Date(iso):null;
@@ -4576,7 +4578,7 @@ const ecom = {
       const dados=Array.isArray(r.data)?r.data[0]:r.data; if(!dados||!dados.custo_usd_revisado_em) throw new Error('Resposta de confirmação incompleta');
       const mudou=it.custo_usd==null||Math.round(Number(it.custo_usd)*100)!==Math.round(valor*100);
       Object.assign(it,{custo_usd:Number(dados.custo_usd),custo_usd_revisado_em:dados.custo_usd_revisado_em});
-      await this.revisaoCarregar(id); this.revisaoMensagem=mudou?'✓ Preço USD atualizado e registrado.':'✓ Preço conferido; prazo de 10 dias renovado.';
+      await this.revisaoCarregar(id); this.revisaoMensagem=mudou?'✓ Preço USD atualizado e registrado.':'✓ Preço conferido; prazo de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias renovado.';
     }catch(e){ this.revisaoMensagem=''; alert('Não foi possível confirmar o preço USD: '+e.message+'\nNenhuma revisão foi marcada como concluída.'); }
     finally{ this.revisaoBusy=false; this.render(); } },
 
@@ -7070,7 +7072,7 @@ const ecomAlvo={
       +'<div data-alsim="'+id+'" style="display:none"></div>'
       +'<div style="display:flex;gap:8px;align-items:center"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button><label data-alovr style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" data-ef="ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label><span class="vmsg" data-alemsg="'+id+'"></span>'
       +'<details class="msim-det"><summary>\u25B8 detalhes do cálculo</summary><div class="msim-meta2" data-msim-meta2><div class="meta-grid">—</div></div></details>'
-      +'<span data-msim-rep style="margin-left:10px"></span></div>'
+      +'</div>'
       +'<div class="slc-status-actions"><span class="faint">Situação do anúncio</span>'
       +(an.ativo===false?'<span style="color:var(--ered)">ENCERRADO · somente histórico</span>'
         : (an.pausado?'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="0">Reativar</button>':'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="1">Pausar</button>')
@@ -7302,12 +7304,11 @@ const ecomAlvo={
     const box=document.querySelector('[data-aleditbox="'+id+'"]'); if(!box) return;
     const wrap=box.querySelector('[data-alsim="'+id+'"]'); if(!wrap) return;
     const elMeta=box.querySelector('[data-msim-meta2]');
-    const elRep=box.querySelector('[data-msim-rep]');
+    const elAvisoUsd=box.querySelector('details.msim-det');
     const btnSave=box.querySelector('[data-alsave="'+id+'"]');
     const msg=box.querySelector('[data-alemsg="'+id+'"]');
     const rep=(typeof ecom!=='undefined' && ecom.reputacao)?ecom.reputacao:'verde';
-    const repLabel=(typeof ecom!=='undefined' && ecom.repLabel)?ecom.repLabel(rep):rep;
-    if(elRep) elRep.innerHTML='<span class="rep-pill '+rep+'">Reputação '+repLabel+'</span>';
+    // Frete segue usando reputacao atual (rep). O selo visual foi removido apenas do Editar.
     const get=f=>{ const el=box.querySelector('[data-ef="'+f+'"]'); return el?el.value:''; };
     const paint=(sel,r,vigente)=>{
       const cell=box.querySelector(sel); if(!cell) return;
@@ -7331,6 +7332,11 @@ const ecomAlvo={
       wrap._simState={ok:false};
     };
     const gate=this._simAvalGate(id);
+    if(elAvisoUsd){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?ecom.revisaoVencida(gate?.prod):true;
+      const resumo=elAvisoUsd.querySelector('summary');
+      if(resumo){ resumo.style.color=vencida?'var(--ered)':''; resumo.style.fontWeight=vencida?'700':'';
+        resumo.title=vencida?('Preço USD sem revisão válida há mais de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
+    }
     if(!gate||gate.status==='warn'){ block(gate?gate.reason+' — piso não verificável, gravação bloqueada':'dado incompleto'); return; }
     if(msg && msg.classList.contains('err')){ msg.className='vmsg'; msg.textContent=''; }
     // Promoção: parse + validações
@@ -7362,15 +7368,14 @@ const ecomAlvo={
         const colchaoPct=0; // COM03: excluido da margem comercial
         const impPct=(typeof ecom!=='undefined'&&ecom.impostoPrecificacaoPct)?ecom.impostoPrecificacaoPct():SELECTA_TAXA_PRECIFICACAO.percentual;
         elMeta.innerHTML='<div class="meta-grid">'
-          +'<span class="vig">vigente: '+(promoAtiva?'promoção':'preço cheio')+'</span>'
+          +'<span class="vig">custo cadastrado: US$ '+this._fmtBR(gate.prod.custo_usd)+(promoAtiva?' · promoção vigente':'')+'</span>'
           +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">'+this._fmtBR(selectaUSD.custo(gate.prod))+'</span>'
           +'<span class="k">comissão ('+comOrigem+')</span><span class="vv">'+comPct.toFixed(2)+'%</span>'
           +((efet.comFixa>0)?'<span class="k">tarifa fixa (ML)</span><span class="vv">'+this._fmtBR(efet.comFixa)+'</span>':'') // BUILD 2026-09-15-L
           +((promoAtiva&&efet.estorno>0)?'<span class="k">estorno ML (campanha)</span><span class="vv">\u2212 '+this._fmtBR(efet.estorno)+'</span>':'') // BUILD 2026-08-26-K
           +'<span class="k">imposto</span><span class="vv">'+impPct+'%</span>'
           +'<span class="k">frete ('+freteOrigem+')</span><span class="vv">'+this._fmtBR(efet.frete)+'</span>' // BUILD 2026-09-15-L
-          +'<span class="k">líquido ML estimado (base MP)</span><span class="vv">'+this._fmtBR(efet.liquidoMlPrevisto)+'</span>'
-          +'<span class="k">antecipação MP ('+efet.antecipacaoPct.toFixed(2)+'% do líquido)</span><span class="vv">− '+this._fmtBR(efet.antecipacaoMp)+'</span>'
+          +'<span class="k">líquido ML estimado (após MP)</span><span class="vv">'+this._fmtBR(Math.round((efet.liquidoMlPrevisto-efet.antecipacaoMp+Number.EPSILON)*100)/100)+'</span>'
           +pesoLinha
           +'</div>';
       } else {
@@ -10657,7 +10662,7 @@ window.fiscal = (function(){
 // =====================================================================
 const shopeeTab={
   // BUILD 2026-09-15-A · paridade com o ML (reconstrucao do 26-W orfao sobre a base 11-C)
-  loaded:false, subtab:'alvo', taxas:[], anuncios:[], encerrados:[], custos:{}, vendas:[], alteracoes:[], lido:{},
+  loaded:false, subtab:'alvo', taxas:[], anuncios:[], encerrados:[], custos:{}, produtosUsd:{}, vendas:[], alteracoes:[], lido:{},
   mes:null, mesRl:null, editId:null, ctlEditId:null, prodAl:null, prodVd:null, prodCt:null, histAviso:false,
   FIXOS:{get IMPOSTO(){ return (typeof ecom!=="undefined" && ecom.impostoPrecificacaoPct ? ecom.impostoPrecificacaoPct() : SELECTA_TAXA_PRECIFICACAO.percentual)/100; }, COLCHAO:0.06, COLCHAO_PRECIFICACAO:0, PISO:10},
   _g:id=>document.getElementById(id),
@@ -10726,10 +10731,10 @@ const shopeeTab={
     }catch(e){ this.toast('Erro ao carregar Shopee: '+(e.message||e),true); }
   },
   async loadCustos(){
-    const cods=[...new Set(this.anuncios.map(a=>a.codigo))]; this.custos={}; if(!cods.length) return;
-    const {data,error}=await sb.from('ecom_produtos').select('codigo,custo_usd').in('codigo',cods);
+    const cods=[...new Set(this.anuncios.map(a=>a.codigo))]; this.custos={}; this.produtosUsd={}; if(!cods.length) return;
+    const {data,error}=await sb.from('ecom_produtos').select('codigo,custo_usd,custo_usd_revisado_em').in('codigo',cods);
     if(error) throw error;
-    (data||[]).forEach(p=>{ this.custos[p.codigo]=selectaUSD.custo(p); });
+    (data||[]).forEach(p=>{ this.custos[p.codigo]=selectaUSD.custo(p); this.produtosUsd[p.codigo]=p; });
   },
   // Historico (SQL 17): tolerante — se as tabelas/colunas divergirem, degrada com aviso e o resto vive
   async loadHist(){
@@ -10759,7 +10764,7 @@ const shopeeTab={
     const el=this._g(elId); el.className='hintline'; el.textContent='';
     this[slot]=null; cod=(cod||'').trim().toUpperCase(); if(slot==='prodVd') this._montarSeletorItem(cod); if(!cod) return;
     const seq=(this._echoSeq[slot]=(this._echoSeq[slot]||0)+1);
-    const {data,error}=await sb.from('ecom_produtos').select('codigo,produto,custo_usd').eq('codigo',cod).eq('ativo',true).maybeSingle();
+    const {data,error}=await sb.from('ecom_produtos').select('codigo,produto,custo_usd,custo_usd_revisado_em').eq('codigo',cod).eq('ativo',true).maybeSingle();
     if(seq!==this._echoSeq[slot]) return; // resposta atrasada de um codigo anterior
     if(error){ el.className='hintline err'; el.textContent=error.message; return; }
     if(!data){ el.className='hintline err'; el.textContent='Código não encontrado ou inativo no Catálogo.'; return; }
@@ -11006,8 +11011,14 @@ const shopeeTab={
     const efet=promoAtiva?rP:rC, pv=promoAtiva?pr:p;
     const fx=g('shp-ct-faixa'); if(fx){ const t=(pv>0)?this.tarifa(pv,camp):null; fx.textContent=t?(t.rotulo+' · '+t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(t.fixa)):'—'; }
     const meta=g('shp-ct-meta');
+    const prodUsd=(this.prodCt&&this.prodCt.codigo===a.codigo)?this.prodCt:(this.produtosUsd[a.codigo]||null);
+    const det=meta?.closest('details.msim-det');
+    if(det){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?ecom.revisaoVencida(prodUsd):true;
+      const resumo=det.querySelector('summary'); if(resumo){ resumo.style.color=vencida?'var(--ered)':''; resumo.style.fontWeight=vencida?'700':'';
+        resumo.title=vencida?('Preço USD sem revisão válida há mais de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
+    }
     if(meta){ if(efet&&efet.ok){ meta.innerHTML='<div class="meta-grid">'
-        +'<span class="vig">vigente: '+(promoAtiva?'promoção':'preço cheio')+'</span>'
+        +'<span class="vig">custo cadastrado: '+(prodUsd&&Number(prodUsd.custo_usd)>0?'US$ '+this.fmt(prodUsd.custo_usd):'US$ —')+(promoAtiva?' · promoção vigente':'')+'</span>'
         +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">R$ '+this.fmt(custo)+'</span>'
         +'<span class="k">tarifa ('+this.esc(efet.t.rotulo)+')</span><span class="vv">'+efet.t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(efet.t.fixa)+' = R$ '+this.fmt(efet.t.total)+'</span>'
         +'<span class="k">imposto</span><span class="vv">'+(this.FIXOS.IMPOSTO*100)+'% · R$ '+this.fmt(efet.imposto)+'</span>'
