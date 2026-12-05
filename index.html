@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-AF-UI02 | ML Editor: botoes independentes Promoção/Afiliados revelam apenas suas respectivas linhas; afiliados sem percentual predefinido, base sempre promo vigente ou preco normal; titulo Margem Líquida, sem rodape; mantem simulacao isolada, margem e historico. ZERO SQL/Edge. -->
 <!-- BUILD 2026-12-05-AF-SIM01 | ML: simulacao isolada afiliados+promocao sem persistir/ativar campanha, piso gerencial 10% sobre resultado afiliado; Catálogo: disponibilidade do fornecedor conferida em ledger aditivo, independente do estoque fiscal, alerta 5 dias; zero mudanca em vendas, MP real, impostos, sync ou tabelas de negocio. SQL fornecedor consultado em arquivo separado. -->
 <!-- BUILD 2026-12-05-ALVO-BARRA01 | ML/Shopee: popover Custo USD, acoes Editar em uma linha (Salvar/Cancelar/Pausar ou Reativar/Encerrar historico); mantem gate, avisos e detalhes na faixa auxiliar. Zero SQL/Edge/formulas. -->
 <!-- BUILD 2026-12-05-ALVO-USD05 | Alvo ML/Shopee: popover custo cadastrado em USD, liquido ML apos provisao MP (sem mexer no motor), revisao USD 5 dias e aviso vermelho no link detalhes, remove selo reputacao apenas do Editar. Catalogo revisao 5d. Sem SQL/Edge; logs, margem, historicos e fretes preservados. -->
@@ -7104,15 +7105,15 @@ const ecomAlvo={
       +'<div class="alm-row"><div class="efield"><label>Preço</label><input class="vinput mono" data-ef="preco" type="number" step="0.01" value="'+v(an.preco)+'"></div>'
       +'<div class="efield"><label>Tipo *</label><select class="vinput" data-ef="tipo"><option value="classico"'+(an.tipo_anuncio!=='premium'?' selected':'')+'>Clássico</option><option value="premium"'+(an.tipo_anuncio==='premium'?' selected':'')+'>Premium</option></select></div>'
       +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgc><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
-      +'<div class="sel-camp-tabs"><button type="button" data-sel-camp="promo" class="sel-camp-tab'+(an.preco_promocao!=null?' on':'')+'">Promoção</button><button type="button" data-sel-camp="afiliados" class="sel-camp-tab">Afiliados <small>simular</small></button></div>'
+      +'<div class="sel-camp-tabs"><button type="button" data-sel-camp="promo" class="sel-camp-tab'+(an.preco_promocao!=null?' on':'')+'">Promoção</button><button type="button" data-sel-camp="afiliados" class="sel-camp-tab">Afiliados</button></div>'
       +'<div data-sel-pane="promo" style="display:'+(an.preco_promocao!=null?'':'none')+'">'
       +'<div class="alm-row"><div class="efield"><label>Preço promocional</label><input class="vinput mono" data-ef="promo" type="number" step="0.01" value="'+v(an.preco_promocao==null?'':an.preco_promocao)+'" placeholder="vazio = sem promoção"></div>'
       +'<div class="efield"><label>Tipo</label><div class="vinput" data-tipop-view style="color:var(--emuted);display:flex;align-items:center;font-size:12px">'+((an.tipo_anuncio==='premium')?'Premium':'Clássico')+'</div></div>' /* BUILD 2026-08-26-K: rotulo neutro (Igor 27/08) */
       +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgp><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div></div>'
-      +'<div data-sel-pane="afiliados" style="display:none" class="sel-af-body"><div class="alm-row"><div class="efield"><label>Comissão afiliado (%)</label><input class="vinput mono" data-ef="afpct" type="number" min="0.01" max="100" step="0.01" value="8"></div>'
-      +'<div class="efield"><label>Comissão prevista</label><div class="vinput sel-af-fee" data-sel-af-fee>—</div></div>'
-      +'<div class="efield"><label>Margem se a venda vier do afiliado</label><div class="mginline mute" data-mga><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
-      +'<div class="sel-af-note">Simulação: só há comissão em venda atribuída ao afiliado. Não ativa campanha nem registra cobrança no financeiro.</div></div>'
+      +'<div data-sel-pane="afiliados" style="display:none" class="sel-af-body"><div class="alm-row"><div class="efield"><label>Comissão afiliado (%)</label><input class="vinput mono" data-ef="afpct" type="number" min="0.01" max="100" step="0.01" value="" placeholder="Informe %"></div>'
+      +'<div class="efield"><label>Comissão prevista <small class="sel-af-base" data-sel-af-base></small></label><div class="vinput sel-af-fee" data-sel-af-fee>—</div></div>'
+      +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mga><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
+      +'</div>'
       +'<div class="efield"><label>Motivo da alteração *</label><input class="vinput" data-ef="motivo" placeholder="descreva por que está alterando (obrigatório para gravar)"></div>'
       +'<div data-alsim="'+id+'" style="display:none"></div>'
       +'<div class="slc-edit-actions"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button>'
@@ -7375,7 +7376,9 @@ const ecomAlvo={
       else seloEl.hidden=true;
     };
     const block=(reason)=>{
-      paint('[data-mgc]',null,false); paint('[data-mgp]',null,false);
+      paint('[data-mgc]',null,false); paint('[data-mgp]',null,false); paint('[data-mga]',null,false);
+      const fee0=box.querySelector('[data-sel-af-fee]'), base0=box.querySelector('[data-sel-af-base]');
+      if(fee0) fee0.textContent='—'; if(base0) base0.textContent='';
       if(elMeta) elMeta.innerHTML='<div class="meta-grid"><span class="k">'+reason+'</span></div>';
       if(msg){ msg.className='vmsg err'; msg.textContent=reason; }
       if(btnSave) btnSave.setAttribute('disabled','');
@@ -7411,16 +7414,21 @@ const ecomAlvo={
     // CAMPANHA AFILIADOS (simulação APENAS): assume comissão adicional sobre preço pago, SEM desconto geral.
     // Mantém antecipação MP original (conservador; base financeira real exige conciliação futura).
     const afAtivo=!!box.querySelector('[data-sel-camp="afiliados"]').classList.contains('on');
-    const afVal=Number(get('afpct')); const afValido=afAtivo&&Number.isFinite(afVal)&&afVal>0&&afVal<=100;
-    const precoVig=promoAtiva?promoVal:gate.preco;
+    const afRaw=get('afpct').trim(); const afVal=afRaw===''?NaN:Number(afRaw);
+    const afValido=afAtivo&&Number.isFinite(afVal)&&afVal>0&&afVal<=100;
+    // Uma única base comercial: promoção válida se preenchida e ativa; caso contrário, preço normal.
+    // Promoção inválida não deve gerar uma comissão aparentemente válida.
+    const precoVig=promoErr?null:(promoAtiva?promoVal:gate.preco);
     const afCusto=afValido&&Number.isFinite(precoVig)?Math.round((precoVig*afVal/100+Number.EPSILON)*100)/100:null;
     const afMargem=afCusto!=null&&efet&&efet.ok?Math.round((efet.margem-afCusto+Number.EPSILON)*100)/100:null;
     const afR=afMargem!=null?{ok:true,margem:afMargem,margemPct:precoVig>0?afMargem/precoVig:0}:afAtivo?{ok:false,reason:afValido?'sem margem válida':'informe comissão entre 0,01% e 100%'}:null;
     const afFee=box.querySelector('[data-sel-af-fee]'); if(afFee) afFee.textContent=afCusto==null?'—':'R$ '+this._fmtBR(afCusto);
+    const afBase=box.querySelector('[data-sel-af-base]');
+    if(afBase){ afBase.textContent=afAtivo&&Number.isFinite(precoVig)?'· base R$ '+this._fmtBR(precoVig):''; afBase.title=promoAtiva?'Preço promocional utilizado':'Preço normal utilizado'; }
     paint('[data-mga]',afR,afAtivo);
     const afBtn=box.querySelector('[data-sel-camp="afiliados"]');
-    if(afBtn){ afBtn.classList.toggle('danger',!!(afAtivo&&(!afR||!afR.ok||afR.margemPct*100<10)));
-      afBtn.title=afAtivo?(afR&&afR.ok?'Margem estimada se a venda for atribuída ao afiliado: '+(afR.margemPct*100).toFixed(2)+'%':'Comissão inválida / margem indisponível'):'Simular vendas atribuídas a afiliados'; }
+    if(afBtn){ afBtn.classList.toggle('danger',!!(afAtivo&&afR&&afR.ok&&afR.margemPct*100<10));
+      afBtn.title=afAtivo?(afR&&afR.ok?'Margem líquida estimada com afiliado: '+(afR.margemPct*100).toFixed(2)+'%':'Preencha a comissão para calcular a margem líquida'):'Consultar margem de vendas atribuídas a afiliados'; }
 
     // Popover detalhes: Custo NF em destaque, grade alinhada
     if(elMeta){
@@ -12414,10 +12422,9 @@ const finOps={
 #tab-ecommerce .sel-camp-tab.on{border-color:#10b981;background:#063f35;color:#5ee9b5}
 #tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on{border-color:#38bdf8;background:#092f48;color:#7dd3fc}
 #tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on.danger{border-color:#f87171;background:#3c1721;color:#fda4af}
-#tab-ecommerce .sel-camp-tab small{font-size:9px;font-weight:400;opacity:.85}
+#tab-ecommerce .sel-af-base{color:var(--emuted2);font-size:10px;font-weight:400;margin-left:4px;white-space:nowrap}
 #tab-ecommerce .sel-af-body{border-top:1px solid rgba(56,189,248,.25);padding-top:8px}
 #tab-ecommerce .sel-af-fee{display:flex;align-items:center;color:#7dd3fc;font-family:var(--emono)}
-#tab-ecommerce .sel-af-note{font-size:10.5px;line-height:1.4;color:var(--emuted2);margin-top:6px}
 </style>
 </body>
 </html>
