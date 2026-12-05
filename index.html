@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-ALVO-BUSCA04 | ML: pesquisa única com menu interno de ordenação (mais/menos procurados, margem decrescente, preco vigente decrescente); default visitas 3d desc, preserva ativos/pausados/encerrados e motor de margem; remove filtros de periodo e subtitulo. Zero SQL/Edge. -->
 <!-- BUILD 2026-12-05-AF-BTN03 | destaque automático de Promoção/Afiliados quando ativos/preenchidos; visual reforçado; preserva simuladores e gravação. -->
 <!-- BUILD 2026-12-05-AF-UI02 | ML Editor: botoes independentes Promoção/Afiliados revelam apenas suas respectivas linhas; afiliados sem percentual predefinido, base sempre promo vigente ou preco normal; titulo Margem Líquida, sem rodape; mantem simulacao isolada, margem e historico. ZERO SQL/Edge. -->
 <!-- BUILD 2026-12-05-AF-SIM01 | ML: simulacao isolada afiliados+promocao sem persistir/ativar campanha, piso gerencial 10% sobre resultado afiliado; Catálogo: disponibilidade do fornecedor conferida em ledger aditivo, independente do estoque fiscal, alerta 5 dias; zero mudanca em vendas, MP real, impostos, sync ou tabelas de negocio. SQL fornecedor consultado em arquivo separado. -->
@@ -2756,18 +2757,24 @@
       <!-- CONTROLE UNIFICADO ML: dados + histórico + ações. Auditoria por motor único, sem tabela paralela. -->
       <div class="ecard slc-ctl-card" style="border-color:var(--eemerald);border-width:1px">
         <div class="al-header">
-          <div class="al-header-l"><h3 class="al-htitle">Anúncios ativos</h3><span class="al-hsub">ranking por visitas · margem PTAX atual</span></div>
+          <div class="al-header-l"><h3 class="al-htitle">Anúncios ativos</h3></div>
           <div class="slc-ctl-toolbar">
             <span id="al-anuncios-count" class="al-hcount"></span>
             <button class="vbtn sm" id="al-anuncios-export">⬇ Exportar (md)</button>
             <button class="vbtn sm" id="al-anuncios-refresh">↻ Atualizar</button>
           </div>
         </div>
-        <div class="slc-ctl-filters">
-          <input class="vinput mono" id="al-anuncios-busca" type="search" placeholder="Buscar SKU, produto ou MLB" autocomplete="off" spellcheck="false">
-          <button class="vbtn sm slc-mutedbtn" id="al-anuncios-busca-clear">Limpar</button>
-          <select class="vinput slc-select" id="al-visitas-periodo" aria-label="Período de visitas"><option value="3">Visitas · 3 dias</option><option value="7">Visitas · 7 dias</option></select>
-          <select class="vinput slc-select" id="al-visitas-ordem" aria-label="Ordenação por visitas"><option value="desc">Mais procurados</option><option value="asc">Menos procurados</option></select>
+        <div class="slc-ctl-filters slc-ctl-filters-ml">
+          <div class="slc-search-combo" id="al-anuncios-search-wrap">
+            <input class="vinput mono" id="al-anuncios-busca" type="search" placeholder="Buscar SKU, produto ou MLB" autocomplete="off" spellcheck="false" aria-label="Pesquisar anúncios">
+            <button type="button" class="slc-search-sort-trigger" id="al-anuncios-sort-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="al-anuncios-sort-menu" title="Ordenar anúncios (padrão: mais visitas)"><span id="al-anuncios-sort-current">Ordenar</span><span aria-hidden="true">⌄</span></button>
+            <div class="slc-search-sort-menu" id="al-anuncios-sort-menu" role="group" aria-label="Ordenação dos anúncios" hidden>
+              <button type="button" data-al-sort="visitas_desc" aria-pressed="false">Mais procurados</button>
+              <button type="button" data-al-sort="visitas_asc" aria-pressed="false">Menos procurados</button>
+              <button type="button" data-al-sort="margem_desc" aria-pressed="false">Margem (ordem decrescente)</button>
+              <button type="button" data-al-sort="preco_desc" aria-pressed="false">Preço (decrescente)</button>
+            </div>
+          </div>
           <span id="al-anuncios-busca-msg" class="faint slc-countmini"></span>
         </div>
         <div class="slc-ctl-status"><span id="al-snap-quando"></span><span id="al-metricas-quando"></span></div>
@@ -6971,32 +6978,10 @@ const ecomAlvo={
     const met=this._controleMetricas||{por:{},quando:null,velho:false};
     const metDe=a=>(met.por||{})[this._normMlb(a.anuncio_mlb)]||{v3:0,v7:0,n3:0,n7:0,tem:false};
     const diasDe=s=>{ const d=new Date(String(s||'').slice(0,10)+'T00:00:00'); return Number.isFinite(d.getTime())?Math.floor((Date.now()-d.getTime())/86400000):null; };
-    const periodo=this._g('al-visitas-periodo')?.value==='7'?'7':'3';
-    const asc=this._g('al-visitas-ordem')?.value==='asc';
-    const lista=(this.anuncios||[]).map(an=>({an,m:metDe(an)}));
-    lista.sort((a,b)=>{
-      const estado=x=>x.an.ativo===false?2:(x.an.pausado?1:0);
-      const x=estado(a),y=estado(b); if(x!==y) return x-y;
-      if(a.m.tem!==b.m.tem) return a.m.tem?-1:1; // sem amostra nunca é contado como zero visitas
-      const p=a.m['v'+periodo]-b.m['v'+periodo]; if(p!==0) return asc?p:-p;
-      const v7=b.m.v7-a.m.v7; if(v7!==0) return asc?-v7:v7;
-      return String(a.an.produto_codigo||'').localeCompare(String(b.an.produto_codigo||''),'pt-BR');
-    });
-    const f=(this.anunciosFiltro||'').trim().toLowerCase();
-    const rows=f?lista.filter(({an})=>[an.produto_codigo,an.titulo,an.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(f))):lista;
-    const cnt=this._g('al-anuncios-count'), msg=this._g('al-anuncios-busca-msg');
-    const ativos=lista.filter(r=>r.an.ativo!==false&&!r.an.pausado).length;
-    const paus=lista.filter(r=>r.an.ativo!==false&&r.an.pausado).length;
-    const encerr=lista.filter(r=>r.an.ativo===false).length;
-    if(cnt) cnt.textContent=ativos+' ativos'+(paus?' · '+paus+' pausados':'')+(encerr?' · '+encerr+' encerrados':'');
-    if(msg) msg.textContent=f?rows.length+' de '+lista.length:'';
-    const quando=this._g('al-metricas-quando'); if(quando) quando.textContent=met.quando?((met.velho?'⚠ ':'')+'visitas '+met.quando+(met.velho?' · leitura antiga':'')):'visitas sem leitura atual';
-    const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('ML conferido '+this.syncQuando+(this.syncOk===false?' · falhou':'')):'ML sem conferência atual';
-    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
-    this._margTabela={}; this._cardInfo={};
+    // Fonte única: a mesma apuração de margem/preço vigente governa a célula e a ordenação.
     const prodMap=new Map(((typeof ecom!=='undefined'&&ecom.itens)||[]).map(p=>[String(p.codigo||'').toUpperCase(),p]));
-    const rr=rows.map(({an,m})=>{
-      const id=an.id, cod=String(an.produto_codigo||'').toUpperCase(), mlb=String(an.anuncio_mlb||'');
+    const simLinha=an=>{
+      const cod=String(an.produto_codigo||'').toUpperCase();
       const prod=prodMap.get(cod)||null;
       const precoCheio=(an.preco==null||an.preco==='')?NaN:Number(an.preco);
       const promoDefinida=an.preco_promocao!=null&&an.preco_promocao!=='';
@@ -7012,6 +6997,48 @@ const ecomAlvo={
       const est=promo?this._estornoPromo(an,precoCheio,preco):0;
       const r=(!motivo)?this._simMargem(prod,preco,tipo,(ecom?.reputacao||'verde'),est,an):null;
       const marg=(r&&r.ok)?r.margemPct*100:null;
+      return {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg};
+    };
+    const ordem=this.anunciosOrdem||''; // sem opção marcada = visitas 3 dias, maior para menor
+    const lista=(this.anuncios||[]).map(an=>({an,m:metDe(an),sim:simLinha(an)}));
+    lista.sort((a,b)=>{
+      const estado=x=>x.an.ativo===false?2:(x.an.pausado?1:0);
+      const x=estado(a),y=estado(b); if(x!==y) return x-y;
+      if(ordem==='margem_desc'){
+        const va=a.sim.marg, vb=b.sim.marg;
+        if((va==null)!==(vb==null)) return va==null?1:-1;
+        if(va!=null && vb!=null && va!==vb) return vb-va;
+      }else if(ordem==='preco_desc'){
+        const va=Number.isFinite(a.sim.preco)&&a.sim.preco>0?a.sim.preco:null;
+        const vb=Number.isFinite(b.sim.preco)&&b.sim.preco>0?b.sim.preco:null;
+        if((va==null)!==(vb==null)) return va==null?1:-1;
+        if(va!=null && vb!=null && va!==vb) return vb-va;
+      }else{
+        const asc=ordem==='visitas_asc';
+        if(a.m.tem!==b.m.tem) return a.m.tem?-1:1; // sem leitura nunca equivale a zero visitas
+        const dv=a.m.v3-b.m.v3; if(dv!==0) return asc?dv:-dv;
+        const d7=a.m.v7-b.m.v7; if(d7!==0) return asc?d7:-d7;
+      }
+      // Desempate uniforme: mais visitas e, depois, código.
+      if(a.m.tem!==b.m.tem) return a.m.tem?-1:1;
+      const v3=b.m.v3-a.m.v3; if(v3!==0) return v3;
+      return String(a.an.produto_codigo||'').localeCompare(String(b.an.produto_codigo||''),'pt-BR');
+    });
+    const f=(this.anunciosFiltro||'').trim().toLowerCase();
+    const rows=f?lista.filter(({an})=>[an.produto_codigo,an.titulo,an.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(f))):lista;
+    const cnt=this._g('al-anuncios-count'), msg=this._g('al-anuncios-busca-msg');
+    const ativos=lista.filter(r=>r.an.ativo!==false&&!r.an.pausado).length;
+    const paus=lista.filter(r=>r.an.ativo!==false&&r.an.pausado).length;
+    const encerr=lista.filter(r=>r.an.ativo===false).length;
+    if(cnt) cnt.textContent=ativos+' ativos'+(paus?' · '+paus+' pausados':'')+(encerr?' · '+encerr+' encerrados':'');
+    if(msg) msg.textContent=f?rows.length+' de '+lista.length:'';
+    const quando=this._g('al-metricas-quando'); if(quando) quando.textContent=met.quando?((met.velho?'⚠ ':'')+'visitas '+met.quando+(met.velho?' · leitura antiga':'')):'visitas sem leitura atual';
+    const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('ML conferido '+this.syncQuando+(this.syncOk===false?' · falhou':'')):'ML sem conferência atual';
+    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
+    this._margTabela={}; this._cardInfo={};
+    const rr=rows.map(({an,m,sim})=>{
+      const id=an.id, cod=String(an.produto_codigo||'').toUpperCase(), mlb=String(an.anuncio_mlb||'');
+      const {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg}=sim;
       this._margTabela[mlb]={marg,reason:marg==null?(motivo||(r&&r.reason)||'sem cálculo'):null};
       const dh=diasDe(an.data_publicacao); const vtot=(this.vendas||[]).filter(v=>this._normMlb(v.anuncio_mlb)===this._normMlb(mlb)&&(!an.data_publicacao||new Date(v.data_solicitacao)>=new Date(String(an.data_publicacao).slice(0,10)+'T00:00:00'))).length;
       this._cardInfo[mlb]={txt:(dh==null?'sem data':dh+' dias no ar')+' · '+vtot+' venda(s)',cls:(dh==null||dh<7?'novo':vtot===0?'crit':(vtot/Math.max(dh,1)<.1?'med':'ok'))};
@@ -7027,7 +7054,7 @@ const ecomAlvo={
       if(encerrado) alertas.push('<span style="color:#fca5a5">ENCERRADO</span>');
       else if(an.pausado) alertas.push('<span style="color:var(--eamber)">PAUSADO</span>');
       const mCor=marg==null?'var(--emuted2)':marg>=10?'var(--eemerald)':marg>=5?'var(--eamber)':'var(--ered)';
-      const metricText=m.tem?('<b>'+(periodo==='7'?m.v7:m.v3)+'</b> vis · '+(periodo==='7'?m.n7:m.n3)+' vd'):'—';
+      const metricText=m.tem?('<b>'+m.v3+'</b> vis · '+m.n3+' vd'):'—';
       const metricTip=m.tem?('3d: '+m.v3+' vis / '+m.n3+' vd; 7d: '+m.v7+' vis / '+m.n7+' vd'+(stale?' · leitura de visitas antiga':'')):'Sem leitura de visitas: não equivale a zero';
       return '<div class="slc-ann-cols slc-ann-row'+((an.pausado||encerrado)?' is-muted':'')+'" role="row">'
        +'<span class="slc-ann-cell slc-ann-code">'+esc(cod)+'</span>'
@@ -8857,11 +8884,29 @@ $$('.ecom-subtab').forEach(b=>b.addEventListener('click',()=>{
   });
   const mesa=ecomAlvo._g('al-mesa'); if(mesa) mesa.addEventListener('click',e=>{ const mh=e.target.closest('[data-almesahist]'); if(mh) ecomAlvo.toggleHistEstrategia(mh.dataset.almesahist); });
   const abz=ecomAlvo._g('al-anuncios-busca'); if(abz) abz.addEventListener('input',()=>{ ecomAlvo.anunciosFiltro=abz.value; ecomAlvo.renderAnuncios(); });
-  const abzc=ecomAlvo._g('al-anuncios-busca-clear'); if(abzc) abzc.addEventListener('click',()=>{ const i=ecomAlvo._g('al-anuncios-busca'); if(i) i.value=''; ecomAlvo.anunciosFiltro=''; ecomAlvo.renderAnuncios(); if(i) i.focus(); });
+  // Menu de ordenação dentro do próprio campo de busca; clicar na opção selecionada a desmarca.
+  { const trigger=ecomAlvo._g('al-anuncios-sort-trigger'), menu=ecomAlvo._g('al-anuncios-sort-menu');
+    const atual=ecomAlvo._g('al-anuncios-sort-current');
+    const nomes={visitas_desc:'Mais procurados',visitas_asc:'Menos procurados',margem_desc:'Margem ↓',preco_desc:'Preço ↓'};
+    const fechar=()=>{ if(menu) menu.hidden=true; if(trigger) trigger.setAttribute('aria-expanded','false'); };
+    const pintar=()=>{ const selecionado=ecomAlvo.anunciosOrdem||'';
+      if(atual) atual.textContent=nomes[selecionado]||'Ordenar';
+      if(trigger){ trigger.classList.toggle('selected',!!selecionado); trigger.title=selecionado?('Ordenação: '+(nomes[selecionado]||selecionado)+' · clique para alterar'):'Ordenação padrão: mais visitas nos últimos 3 dias'; }
+      if(menu) menu.querySelectorAll('[data-al-sort]').forEach(b=>{ const on=b.dataset.alSort===selecionado; b.classList.toggle('selected',on); b.setAttribute('aria-pressed',String(on)); });
+    };
+    if(trigger&&menu){
+      trigger.addEventListener('click',()=>{ const abrir=menu.hidden; menu.hidden=!abrir; trigger.setAttribute('aria-expanded',String(abrir)); if(abrir) pintar(); });
+      menu.addEventListener('click',e=>{ const b=e.target.closest('[data-al-sort]'); if(!b) return;
+        ecomAlvo.anunciosOrdem=ecomAlvo.anunciosOrdem===b.dataset.alSort?'':b.dataset.alSort;
+        pintar(); fechar(); ecomAlvo.renderAnuncios(); });
+      document.addEventListener('click',e=>{ if(!e.target.closest('#al-anuncios-search-wrap')) fechar(); });
+      document.addEventListener('keydown',e=>{ if(e.key==='Escape') fechar(); });
+      pintar();
+    }
+  }
   const aud=ecomAlvo._g('al-atv-audit'); if(aud) aud.addEventListener('click',()=>ecomAlvo.auditarMargens()); // BUILD 2026-08-26-H
   const aex=ecomAlvo._g('al-anuncios-export'); if(aex) aex.addEventListener('click',async()=>{ const p=aex.textContent; aex.disabled=true; aex.textContent='gerando\u2026'; try{ if(typeof ecom!=='undefined'&&!ecom.loaded){ await ecom.loadFreteTbl(); await ecom.loadComissoes(); await ecom.loadProdutos(); ecom.loaded=true; } ecomAlvo.exportarControleMd(); }catch(e){ alert('Erro no export: '+e.message); } aex.disabled=false; aex.textContent=p; }); // BUILD 2026-09-10-A
   const arf=ecomAlvo._g('al-anuncios-refresh'); if(arf) arf.addEventListener('click',async()=>{ const prev=arf.textContent; arf.disabled=true; arf.textContent='conferindo no ML\u2026'; let okSync=true; try{ await ecomAlvo.conferirAgora(); }catch(e){ okSync=false; console.warn('conferirAgora:',e.message); } try{ await ecomAlvo.load(); arf.textContent=okSync?'\u2713 conferido':'\u2713 recarregado (ML indisponível)'; }catch(e){ arf.textContent='erro ao atualizar'; } setTimeout(()=>{ arf.disabled=false; arf.textContent=prev; },1800); }); // BUILD 2026-08-25-M
-  ['al-visitas-periodo','al-visitas-ordem'].forEach(k=>{ const el=document.getElementById(k); if(el) el.addEventListener('change',()=>ecomAlvo.renderAnuncios()); });
   const bar=document.getElementById('alsubbar'); if(bar) bar.addEventListener('click',e=>{ const b=e.target.closest('.alsub-btn'); if(!b) return;
     const tgt=b.dataset.alsub;
     document.querySelectorAll('#ecom-sub-alvo .alsub').forEach(p=>{ p.style.display=(p.id==='alsub-'+tgt)?'':'none'; });
@@ -12431,6 +12476,21 @@ const finOps={
 </style>
 <script>/* BUILD 2026-08-25-E: instalabilidade (sem cache) */if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{});});}</script>
 <style id="selecta-af-sim-style">
+
+/* SELECTA ALVO-BUSCA04 — busca única com menu de ordenação embutido */
+#tab-ecommerce .slc-ctl-filters-ml{align-items:center}
+#tab-ecommerce .slc-ctl-filters-ml .slc-search-combo{position:relative;display:flex;align-items:center;flex:0 1 540px;width:100%;min-width:min(280px,100%);border:1px solid #31435a;border-radius:8px;background:#0f1729;z-index:8}
+#tab-ecommerce .slc-ctl-filters-ml .slc-search-combo:focus-within{border-color:#10b981;box-shadow:0 0 0 1px rgba(16,185,129,.15)}
+#tab-ecommerce .slc-ctl-filters-ml .slc-search-combo>input{flex:1 1 0;min-width:90px;width:100%;border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;margin:0}
+#tab-ecommerce .slc-search-sort-trigger{display:inline-flex;align-items:center;gap:7px;justify-content:center;flex:0 0 auto;min-height:35px;padding:6px 11px;background:#15253a;color:#a6b8d1;border:0;border-left:1px solid #34445e;border-radius:0 7px 7px 0;font-size:11.5px;font-weight:650;cursor:pointer;white-space:nowrap}
+#tab-ecommerce .slc-search-sort-trigger.selected{color:#59e4b7;background:#103a34;border-left-color:#1c6c56}
+#tab-ecommerce .slc-search-sort-trigger:hover{color:#e0fff3}
+#tab-ecommerce .slc-search-sort-menu[hidden]{display:none!important}
+#tab-ecommerce .slc-search-sort-menu{position:absolute;right:0;top:calc(100% + 5px);min-width:246px;max-width:calc(100vw - 35px);padding:5px;background:#142138;border:1px solid #3a526e;border-radius:9px;box-shadow:0 15px 35px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px;z-index:40}
+#tab-ecommerce .slc-search-sort-menu>button{font-size:12px;color:#b9c8dd;text-align:left;padding:9px 11px;border:0;border-radius:5px;background:transparent;cursor:pointer;white-space:nowrap}
+#tab-ecommerce .slc-search-sort-menu>button:hover,#tab-ecommerce .slc-search-sort-menu>button.selected{background:#123b34;color:#73edc2}
+#tab-ecommerce .slc-search-sort-menu>button.selected:before{content:'✓ ';font-weight:800}
+@media(max-width:520px){#tab-ecommerce .slc-ctl-filters-ml .slc-search-combo{flex:1 1 100%;min-width:0}#tab-ecommerce .slc-search-sort-trigger{padding:6px 8px}}
 #tab-ecommerce .sel-camp-tabs{display:flex;align-items:center;gap:7px;margin:8px 0 6px;flex-wrap:wrap}
 #tab-ecommerce .sel-camp-tab{border:1px solid #31435a;border-radius:6px;background:#111b2d;color:#91a4be;padding:6px 13px;cursor:pointer;font-size:12px;font-weight:700}
 #tab-ecommerce .sel-camp-tab.on{border-color:#10b981;background:#063f35;color:#5ee9b5;box-shadow:inset 0 0 0 1px rgba(94,233,181,.16),0 0 0 1px rgba(16,185,129,.14)}
