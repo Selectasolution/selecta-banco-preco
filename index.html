@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-AF-SIM01 | ML: simulacao isolada afiliados+promocao sem persistir/ativar campanha, piso gerencial 10% sobre resultado afiliado; Catálogo: disponibilidade do fornecedor conferida em ledger aditivo, independente do estoque fiscal, alerta 5 dias; zero mudanca em vendas, MP real, impostos, sync ou tabelas de negocio. SQL fornecedor consultado em arquivo separado. -->
 <!-- BUILD 2026-12-05-ALVO-BARRA01 | ML/Shopee: popover Custo USD, acoes Editar em uma linha (Salvar/Cancelar/Pausar ou Reativar/Encerrar historico); mantem gate, avisos e detalhes na faixa auxiliar. Zero SQL/Edge/formulas. -->
 <!-- BUILD 2026-12-05-ALVO-USD05 | Alvo ML/Shopee: popover custo cadastrado em USD, liquido ML apos provisao MP (sem mexer no motor), revisao USD 5 dias e aviso vermelho no link detalhes, remove selo reputacao apenas do Editar. Catalogo revisao 5d. Sem SQL/Edge; logs, margem, historicos e fretes preservados. -->
 <!-- BUILD 2026-12-05-CORR08A | Financeiro central via RPC SELECTA-FIN-V1; cobertura e referencia fiscal, sem fallback local; relatorios dos canais e Fiscal legados ainda pendentes. Sem SQL/Edge/cron. -->
@@ -4428,7 +4429,7 @@ const ecom = {
   },
 
   // BUILD 2026-10-16-A: calc/breakeven/veredito/itemVer/freteDe APAGADOS — o Catalogo nao calcula margem; motor unico do ML = ecomAlvo._simMargem (preco praticado do anuncio)
-  isVis(it){ if(this.fCod && String(it.codigo||'').toUpperCase().indexOf(this.fCod)<0) return false; if(this.fCat && it.categoria!==this.fCat) return false; if(this.fCustoPendente&&!this.revisaoVencida(it)) return false; return true; }, // BUILD 2026-11-11-A
+  isVis(it){ if(this.fCod && String(it.codigo||'').toUpperCase().indexOf(this.fCod)<0) return false; if(this.fCat && it.categoria!==this.fCat) return false; if(this.fCustoPendente&&!this.revisaoVencida(it)&&!this.fornecedorVencido(it.codigo)) return false; return true; }, // BUILD 2026-11-11-A
 
   usdPreview(){ const out=this._g('ecom-f-convertido'), usd=Number(this._g('ecom-f-custo').value);
     if(!out) return;
@@ -4460,8 +4461,32 @@ const ecom = {
     catch(e){ console.warn('rebuildCatSelect:',e.message); } },
   comPctDe(categoria,tipo,pr){ const m=categoria?this.comMap[categoria]:null; const prem=(tipo==='premium');
     const v=m?(prem?m.p:m.c):null; return ((v==null||isNaN(v))?(prem?pr.comP:pr.comC):v)/100; },
-  async loadProdutos(){ try{ const r=await sb.from('ecom_produtos').select('*').eq('ativo',true).order('criado_em'); if(r.error) throw r.error; this.itens=r.data||[]; await this.midiaLoadCounts(); }
+  async loadProdutos(){ try{ const r=await sb.from('ecom_produtos').select('*').eq('ativo',true).order('criado_em'); if(r.error) throw r.error; this.itens=r.data||[]; await this.midiaLoadCounts(); await this.fornecedorLoad(); }
     catch(e){ console.warn('ecom_produtos load:',e.message); this.itens=[]; } },
+  // Disponibilidade no FORNECEDOR: independente de estoque_atual (estoque próprio / fiscal).
+  fornecedorMap:{}, fornecedorErro:'', fornecedorBusy:false,
+  async fornecedorLoad(){
+    this.fornecedorMap={}; this.fornecedorErro='';
+    try{ const r=await sb.from('ecom_fornecedor_consultas').select('produto_codigo,disponibilidade,consultado_em').order('consultado_em',{ascending:false}).limit(1000);
+      if(r.error) throw r.error;
+      (r.data||[]).forEach(x=>{ const k=String(x.produto_codigo||'').toUpperCase(); if(k&&!this.fornecedorMap[k]) this.fornecedorMap[k]=x; });
+    }catch(e){ this.fornecedorErro='Disponibilidade do fornecedor sem leitura: '+(e.message||e); }
+  },
+  fornecedorInfo(cod){ return this.fornecedorMap[String(cod||'').toUpperCase()]||null; },
+  fornecedorVencido(cod){ const r=this.fornecedorInfo(cod), d=r&&r.consultado_em?new Date(r.consultado_em).getTime():NaN;
+    return !Number.isFinite(d)||(Date.now()-d)>SELECTA_PRAZO_REVISAO_USD_DIAS*86400000; },
+  async fornecedorConfirmar(id){
+    if(this.fornecedorBusy||this.fornecedorErro) return;
+    const it=this.itens.find(x=>String(x.id)===String(id)), sel=this._g('ecom-forn-status');
+    if(!it||!sel||!['disponivel','indisponivel','sob_encomenda'].includes(sel.value)){ alert('Selecione a disponibilidade real consultada no fornecedor.'); return; }
+    this.fornecedorBusy=true;
+    try{ const r=await sb.from('ecom_fornecedor_consultas').insert({produto_codigo:it.codigo,disponibilidade:sel.value}).select('produto_codigo,disponibilidade,consultado_em').single();
+      if(r.error) throw r.error;
+      this.fornecedorMap[String(it.codigo).toUpperCase()]=r.data;
+      this.revisaoMensagem='✓ Disponibilidade do fornecedor registrada e válida por '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias.';
+    }catch(e){ this.revisaoMensagem=''; alert('Disponibilidade NÃO gravada: '+(e.message||e)); }
+    finally{ this.fornecedorBusy=false; this.render(); }
+  },
 
   wire(){ const g=id=>this._g(id);
     // Chips de reputação (verde/amarela/vermelha) — substitui destino+repFactor
@@ -4526,8 +4551,11 @@ const ecom = {
     sel.innerHTML=o; sel.value=[].some.call(sel.options,x=>x.value===cur)?cur:''; this.fCat=sel.value; }, // BUILD 2026-08-08-F
   updateCount(){ const vis=this.itens.filter(it=>this.isVis(it)).length;
     this._g('ecom-flt-count').textContent=(this.fCod||this.fCat||this.fCustoPendente)?`${vis} de ${this.itens.length} itens`:`${this.itens.length} itens no banco`;
-    const pend=this.itens.filter(it=>this.revisaoVencida(it)).length; const aviso=this._g('ecom-custo-resumo');
-    if(aviso){ aviso.className='custo-resumo'+(pend?' pendente':''); aviso.textContent=pend?`● ${pend} preço(s) USD sem conferência válida`:'✓ Preços USD revisados nos últimos '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias'; }
+    const pend=this.itens.filter(it=>this.revisaoVencida(it)).length, pendEst=this.itens.filter(it=>this.fornecedorVencido(it.codigo)).length;
+    const aviso=this._g('ecom-custo-resumo');
+    if(aviso){ aviso.className='custo-resumo'+((pend||pendEst)?' pendente':'');
+      aviso.textContent=this.fornecedorErro?`● ${pend} preço(s) pendente(s) · ${this.fornecedorErro}`:
+        ((pend||pendEst)?`● USD: ${pend} pendente(s) · fornecedor: ${pendEst} sem conferência em 5 dias`:'✓ Custos e disponibilidade conferidos nos últimos 5 dias'); }
     const fx=this._g('ecom-ptax-hoje'); if(fx){ fx.textContent=selectaUSD.rotulo(); fx.style.color=selectaUSD.valido()?'var(--eteal)':'var(--ered)'; } },
 
   // BUILD 2026-11-11-A: a data de alteracao geral atualizado_em NAO serve de prova da revisao do custo.
@@ -4567,12 +4595,19 @@ const ecom = {
       <div class="custo-rev-form"><div><label>Preço atual</label><div style="font-size:15px;font-weight:700">${it.custo_usd==null?'—':'US$ '+this.fmt(it.custo_usd)}</div></div>
       <div><label for="ecom-rev-novo">Preço conferido (US$)</label><input id="ecom-rev-novo" class="ainput mono" type="number" min="0.01" step="0.01" style="width:122px" value="${it.custo_usd==null?'':Number(it.custo_usd).toFixed(2)}" ${this.revisaoBusy?'disabled':''}></div>
       <button type="button" class="addbtn" id="ecom-rev-salvar" ${this.revisaoBusy||this.revisaoErro?'disabled':''}>${this.revisaoBusy?'Salvando…':'Confirmar revisão'}</button></div>
+      <div class="custo-rev-form" style="margin-top:8px;padding-top:9px;border-top:1px solid var(--eborder)">
+      <div><label for="ecom-forn-status">Disponibilidade no fornecedor</label><select id="ecom-forn-status" class="ainput" style="width:180px">
+      <option value="">— conferir —</option><option value="disponivel" ${this.fornecedorInfo(it.codigo)?.disponibilidade==='disponivel'?'selected':''}>Disponível</option><option value="sob_encomenda" ${this.fornecedorInfo(it.codigo)?.disponibilidade==='sob_encomenda'?'selected':''}>Sob encomenda</option><option value="indisponivel" ${this.fornecedorInfo(it.codigo)?.disponibilidade==='indisponivel'?'selected':''}>Indisponível</option></select></div>
+      <button type="button" class="addbtn" id="ecom-forn-confirmar" ${this.fornecedorBusy||this.fornecedorErro?'disabled':''}>Confirmar disponibilidade</button>
+      <div style="color:${this.fornecedorVencido(it.codigo)?'var(--ered)':'var(--emuted2)'};font-size:11px">${this.fornecedorErro?this.revisaoEscape(this.fornecedorErro):
+        (this.fornecedorInfo(it.codigo)?('Última consulta: '+this.revisaoDataHora(this.fornecedorInfo(it.codigo).consultado_em)):'Sem consulta registrada')}</div></div>
       ${this.revisaoErro?`<div style="color:var(--ered);font-size:11px">${this.revisaoEscape(this.revisaoErro)}</div>`:''}
       ${this.revisaoMensagem?`<div style="color:var(--eemerald);font-size:11px">${this.revisaoEscape(this.revisaoMensagem)}</div>`:''}
       <div class="custo-rev-history"><strong>Histórico de preços em dólar</strong>${hist}</div>
       </div>`;
     cel.querySelector('#ecom-rev-fechar').addEventListener('click',()=>this.revisaoFechar());
-    const salvar=cel.querySelector('#ecom-rev-salvar'); if(salvar) salvar.addEventListener('click',()=>this.revisaoSalvar(it.id)); },
+    const salvar=cel.querySelector('#ecom-rev-salvar'); if(salvar) salvar.addEventListener('click',()=>this.revisaoSalvar(it.id));
+    const fornecedorBotao=cel.querySelector('#ecom-forn-confirmar'); if(fornecedorBotao) fornecedorBotao.addEventListener('click',()=>this.fornecedorConfirmar(it.id)); },
   async revisaoSalvar(id){ if(this.revisaoBusy||this.revisaoErro) return;
     const it=this.itens.find(x=>String(x.id)===String(id)); const campo=this._g('ecom-rev-novo'); if(!it||!campo) return;
     const valor=Number(campo.value); if(!campo.value.trim()||!Number.isFinite(valor)||valor<=0||Math.abs(valor*100-Math.round(valor*100))>0.00001){
@@ -4738,14 +4773,14 @@ const ecom = {
       const linhaPrincipal=_det||it.produto;
       const modeloSub=_det?`<div class="emodel">${it.produto}</div>`:'';
       const codCell=it.codigo?`<span style="font-family:var(--emono);font-size:12px;color:var(--eteal);background:var(--epanel2);border:1px solid var(--eborder);border-radius:5px;padding:2px 7px;white-space:nowrap">${it.codigo}</span>`:`<span style="font-size:10px;color:var(--eamber)">sem código</span>`;
-      const vencida=this.revisaoVencida(it);
+      const vencida=this.revisaoVencida(it)||this.fornecedorVencido(it.codigo);
       return `<tr data-id="${it.id}" data-cod="${it.codigo||''}">
         <td>${codCell}</td>
         <td class="l"><span class="eprod">${linhaPrincipal}</span>${modeloSub}</td>
         <td style="white-space:nowrap">${this.pesoCell(it)}</td>
         <td style="white-space:nowrap">${it.custo_usd==null?'<span style="color:var(--ered)">—</span>':'US$ '+this.fmt(it.custo_usd)}</td>
         <td style="white-space:nowrap">${selectaUSD.custo(it)==null?'<span style="color:var(--eamber)">—</span>':'R$ '+this.fmt(selectaUSD.custo(it))}</td>
-        <td><div class="acts">${it.categoria==='PC'?`<button class="rowbtn ecom-pc-sim" data-id="${it.id}">Simular</button>`:''}<button class="rowbtn ecom-custo-btn ${vencida?'em-atraso':''}" data-id="${it.id}" title="Última revisão: ${this.revisaoData(it)}">${vencida?'Atualizar':'Atualizado'}</button><button class="rowbtn ecom-edit" data-id="${it.id}">Editar</button><button class="rowbtn del ecom-del" data-id="${it.id}">Excluir</button></div></td>
+        <td><div class="acts">${it.categoria==='PC'?`<button class="rowbtn ecom-pc-sim" data-id="${it.id}">Simular</button>`:''}<button class="rowbtn ecom-custo-btn ${vencida?'em-atraso':''}" data-id="${it.id}" title="Custo USD: ${this.revisaoData(it)} · Fornecedor: ${this.fornecedorInfo(it.codigo)?this.revisaoDataHora(this.fornecedorInfo(it.codigo).consultado_em):'sem consulta'}">${vencida?'Atualizar':'Atualizado'}</button><button class="rowbtn ecom-edit" data-id="${it.id}">Editar</button><button class="rowbtn del ecom-del" data-id="${it.id}">Excluir</button></div></td>
       </tr>`; }).join('');
     tb.innerHTML=rows||'<tr><td class="l" colspan="6" style="color:var(--emuted2);padding:18px 9px">Nenhum item para esse filtro.</td></tr>';
     tb.querySelectorAll('.ecom-pc-sim').forEach(b=>b.addEventListener('click',()=>catalogoPC.open(b.dataset.id)));
@@ -7069,9 +7104,15 @@ const ecomAlvo={
       +'<div class="alm-row"><div class="efield"><label>Preço</label><input class="vinput mono" data-ef="preco" type="number" step="0.01" value="'+v(an.preco)+'"></div>'
       +'<div class="efield"><label>Tipo *</label><select class="vinput" data-ef="tipo"><option value="classico"'+(an.tipo_anuncio!=='premium'?' selected':'')+'>Clássico</option><option value="premium"'+(an.tipo_anuncio==='premium'?' selected':'')+'>Premium</option></select></div>'
       +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgc><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
-      +'<div class="alm-row"><div class="efield"><label>Produto em promoção</label><input class="vinput mono" data-ef="promo" type="number" step="0.01" value="'+v(an.preco_promocao==null?'':an.preco_promocao)+'" placeholder="vazio = sem promoção"></div>'
+      +'<div class="sel-camp-tabs"><button type="button" data-sel-camp="promo" class="sel-camp-tab'+(an.preco_promocao!=null?' on':'')+'">Promoção</button><button type="button" data-sel-camp="afiliados" class="sel-camp-tab">Afiliados <small>simular</small></button></div>'
+      +'<div data-sel-pane="promo" style="display:'+(an.preco_promocao!=null?'':'none')+'">'
+      +'<div class="alm-row"><div class="efield"><label>Preço promocional</label><input class="vinput mono" data-ef="promo" type="number" step="0.01" value="'+v(an.preco_promocao==null?'':an.preco_promocao)+'" placeholder="vazio = sem promoção"></div>'
       +'<div class="efield"><label>Tipo</label><div class="vinput" data-tipop-view style="color:var(--emuted);display:flex;align-items:center;font-size:12px">'+((an.tipo_anuncio==='premium')?'Premium':'Clássico')+'</div></div>' /* BUILD 2026-08-26-K: rotulo neutro (Igor 27/08) */
-      +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgp><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
+      +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgp><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div></div>'
+      +'<div data-sel-pane="afiliados" style="display:none" class="sel-af-body"><div class="alm-row"><div class="efield"><label>Comissão afiliado (%)</label><input class="vinput mono" data-ef="afpct" type="number" min="0.01" max="100" step="0.01" value="8"></div>'
+      +'<div class="efield"><label>Comissão prevista</label><div class="vinput sel-af-fee" data-sel-af-fee>—</div></div>'
+      +'<div class="efield"><label>Margem se a venda vier do afiliado</label><div class="mginline mute" data-mga><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
+      +'<div class="sel-af-note">Simulação: só há comissão em venda atribuída ao afiliado. Não ativa campanha nem registra cobrança no financeiro.</div></div>'
       +'<div class="efield"><label>Motivo da alteração *</label><input class="vinput" data-ef="motivo" placeholder="descreva por que está alterando (obrigatório para gravar)"></div>'
       +'<div data-alsim="'+id+'" style="display:none"></div>'
       +'<div class="slc-edit-actions"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button>'
@@ -7085,6 +7126,12 @@ const ecomAlvo={
     box.classList.add('editing');
     box.querySelectorAll('[data-ef="cod"],[data-ef="preco"],[data-ef="promo"]').forEach(el=>el.addEventListener('input',()=>this.renderSim(id)));
     box.querySelector('[data-ef="tipo"]').addEventListener('change',()=>{ const tv=box.querySelector('[data-tipop-view]'); if(tv) tv.textContent=(box.querySelector('[data-ef="tipo"]').value==='premium'?'Premium':'Clássico'); this.renderSim(id); }); // BUILD 2026-08-26-I: promocao herda o tipo do anuncio
+    box.querySelectorAll('[data-sel-camp]').forEach(btn=>btn.addEventListener('click',()=>{
+      btn.classList.toggle('on'); const active=btn.classList.contains('on'), pane=box.querySelector('[data-sel-pane="'+btn.dataset.selCamp+'"]');
+      if(pane) pane.style.display=active?'':'none';
+      this.renderSim(id);
+    }));
+    { const pct=box.querySelector('[data-ef="afpct"]'); if(pct) pct.addEventListener('input',()=>this.renderSim(id)); }
     { const ov=box.querySelector('[data-ef="ovr"]'); if(ov) ov.addEventListener('change',()=>this.renderSim(id)); }
     // BUILD 01/08-A: baseline dos valores gravados + última liberação ABAIXO_PISO (p/ selo de estado)
     { const wrapEl=box.querySelector('[data-alsim="'+id+'"]');
@@ -7335,15 +7382,16 @@ const ecomAlvo={
       wrap._simState={ok:false};
     };
     const gate=this._simAvalGate(id);
-    if(elAvisoUsd){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?ecom.revisaoVencida(gate?.prod):true;
+    if(elAvisoUsd){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?
+        (ecom.revisaoVencida(gate?.prod)||ecom.fornecedorVencido(gate?.prod?.codigo)):true;
       const resumo=elAvisoUsd.querySelector('summary');
       if(resumo){ resumo.style.color=vencida?'var(--ered)':''; resumo.style.fontWeight=vencida?'700':'';
-        resumo.title=vencida?('Preço USD sem revisão válida há mais de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
+        resumo.title=vencida?('Preço USD e/ou disponibilidade do fornecedor sem conferência nos últimos '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
     }
     if(!gate||gate.status==='warn'){ block(gate?gate.reason+' — piso não verificável, gravação bloqueada':'dado incompleto'); return; }
     if(msg && msg.classList.contains('err')){ msg.className='vmsg'; msg.textContent=''; }
     // Promoção: parse + validações
-    const promoRaw=get('promo').trim();
+    const promoRaw=(box.querySelector('[data-sel-camp="promo"]').classList.contains('on')?get('promo'):'').trim();
     const promoVal=promoRaw===''?null:parseFloat(promoRaw);
     const tipoP=gate.tipo; // BUILD 2026-08-26-I: promocao herda o tipo do anuncio — no ML nao existe tipo por promocao
     let promoErr=null;
@@ -7360,6 +7408,20 @@ const ecomAlvo={
     paint('[data-mgp]',rP,promoAtiva);
     const efet=promoAtiva?rP:rC;
     const tipoEfet=promoAtiva?tipoP:gate.tipo;
+    // CAMPANHA AFILIADOS (simulação APENAS): assume comissão adicional sobre preço pago, SEM desconto geral.
+    // Mantém antecipação MP original (conservador; base financeira real exige conciliação futura).
+    const afAtivo=!!box.querySelector('[data-sel-camp="afiliados"]').classList.contains('on');
+    const afVal=Number(get('afpct')); const afValido=afAtivo&&Number.isFinite(afVal)&&afVal>0&&afVal<=100;
+    const precoVig=promoAtiva?promoVal:gate.preco;
+    const afCusto=afValido&&Number.isFinite(precoVig)?Math.round((precoVig*afVal/100+Number.EPSILON)*100)/100:null;
+    const afMargem=afCusto!=null&&efet&&efet.ok?Math.round((efet.margem-afCusto+Number.EPSILON)*100)/100:null;
+    const afR=afMargem!=null?{ok:true,margem:afMargem,margemPct:precoVig>0?afMargem/precoVig:0}:afAtivo?{ok:false,reason:afValido?'sem margem válida':'informe comissão entre 0,01% e 100%'}:null;
+    const afFee=box.querySelector('[data-sel-af-fee]'); if(afFee) afFee.textContent=afCusto==null?'—':'R$ '+this._fmtBR(afCusto);
+    paint('[data-mga]',afR,afAtivo);
+    const afBtn=box.querySelector('[data-sel-camp="afiliados"]');
+    if(afBtn){ afBtn.classList.toggle('danger',!!(afAtivo&&(!afR||!afR.ok||afR.margemPct*100<10)));
+      afBtn.title=afAtivo?(afR&&afR.ok?'Margem estimada se a venda for atribuída ao afiliado: '+(afR.margemPct*100).toFixed(2)+'%':'Comissão inválida / margem indisponível'):'Simular vendas atribuídas a afiliados'; }
+
     // Popover detalhes: Custo NF em destaque, grade alinhada
     if(elMeta){
       if(efet&&efet.ok){
@@ -7434,7 +7496,7 @@ const ecomAlvo={
     const get=f=>{ const el=box.querySelector('[data-ef="'+f+'"]'); return el?el.value:''; };
     const msg=box.querySelector('[data-alemsg="'+id+'"]'); if(msg) msg.className='vmsg';
     const cod=get('cod').trim().toUpperCase(), mlb=this._normMlb(get('mlb')), tit=get('tit').trim(), preco=parseFloat(get('preco')), pub=get('pub'), tipo=get('tipo');
-    const promoRaw=(get('promo')||'').trim(); const promoNovo=promoRaw===''?null:parseFloat(promoRaw); const tipoPromo=tipo; // BUILD 2026-08-26-I: tipo_promocao gravado = tipo_anuncio
+    const promoRaw=(box.querySelector('[data-sel-camp="promo"]').classList.contains('on')?(get('promo')||''):'').trim(); const promoNovo=promoRaw===''?null:parseFloat(promoRaw); const tipoPromo=tipo; // BUILD 2026-08-26-I: tipo_promocao gravado = tipo_anuncio
     if(promoRaw!=='' && (isNaN(promoNovo)||promoNovo<=0)){ if(msg){ msg.className='vmsg err'; msg.textContent='Valor de promoção inválido.'; } return; }
     if(promoNovo!=null && !isNaN(preco) && promoNovo>=preco){ if(msg){ msg.className='vmsg err'; msg.textContent='Promoção deve ser menor que o preço.'; } return; }
     const motivo=get('motivo').trim();
@@ -10738,6 +10800,7 @@ const shopeeTab={
     const {data,error}=await sb.from('ecom_produtos').select('codigo,custo_usd,custo_usd_revisado_em').in('codigo',cods);
     if(error) throw error;
     (data||[]).forEach(p=>{ this.custos[p.codigo]=selectaUSD.custo(p); this.produtosUsd[p.codigo]=p; });
+    if(typeof ecom!=='undefined' && ecom.fornecedorLoad) await ecom.fornecedorLoad();
   },
   // Historico (SQL 17): tolerante — se as tabelas/colunas divergirem, degrada com aviso e o resto vive
   async loadHist(){
@@ -11015,9 +11078,10 @@ const shopeeTab={
     const meta=g('shp-ct-meta');
     const prodUsd=(this.prodCt&&this.prodCt.codigo===a.codigo)?this.prodCt:(this.produtosUsd[a.codigo]||null);
     const det=meta?.closest('details.msim-det');
-    if(det){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?ecom.revisaoVencida(prodUsd):true;
+    if(det){ const vencida=(typeof ecom!=='undefined'&&ecom.revisaoVencida)?
+        (ecom.revisaoVencida(prodUsd)||ecom.fornecedorVencido(prodUsd?.codigo)):true;
       const resumo=det.querySelector('summary'); if(resumo){ resumo.style.color=vencida?'var(--ered)':''; resumo.style.fontWeight=vencida?'700':'';
-        resumo.title=vencida?('Preço USD sem revisão válida há mais de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
+        resumo.title=vencida?('Preço USD e/ou disponibilidade do fornecedor sem conferência nos últimos '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
     }
     if(meta){ if(efet&&efet.ok){ meta.innerHTML='<div class="meta-grid">'
         +'<span class="vig">Custo: '+(prodUsd&&Number(prodUsd.custo_usd)>0?'US$ '+this.fmt(prodUsd.custo_usd):'US$ —')+(promoAtiva?' · promoção vigente':'')+'</span>'
@@ -12344,5 +12408,16 @@ const finOps={
 }
 </style>
 <script>/* BUILD 2026-08-25-E: instalabilidade (sem cache) */if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{});});}</script>
+<style id="selecta-af-sim-style">
+#tab-ecommerce .sel-camp-tabs{display:flex;align-items:center;gap:7px;margin:8px 0 6px;flex-wrap:wrap}
+#tab-ecommerce .sel-camp-tab{border:1px solid #31435a;border-radius:6px;background:#111b2d;color:#91a4be;padding:6px 13px;cursor:pointer;font-size:12px;font-weight:700}
+#tab-ecommerce .sel-camp-tab.on{border-color:#10b981;background:#063f35;color:#5ee9b5}
+#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on{border-color:#38bdf8;background:#092f48;color:#7dd3fc}
+#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on.danger{border-color:#f87171;background:#3c1721;color:#fda4af}
+#tab-ecommerce .sel-camp-tab small{font-size:9px;font-weight:400;opacity:.85}
+#tab-ecommerce .sel-af-body{border-top:1px solid rgba(56,189,248,.25);padding-top:8px}
+#tab-ecommerce .sel-af-fee{display:flex;align-items:center;color:#7dd3fc;font-family:var(--emono)}
+#tab-ecommerce .sel-af-note{font-size:10.5px;line-height:1.4;color:var(--emuted2);margin-top:6px}
+</style>
 </body>
 </html>
