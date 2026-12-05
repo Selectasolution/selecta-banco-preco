@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-CORR08A | Financeiro central via RPC SELECTA-FIN-V1; cobertura e referencia fiscal, sem fallback local; relatorios dos canais e Fiscal legados ainda pendentes. Sem SQL/Edge/cron. -->
 <!-- BUILD 2026-12-05-CORR07E | Paginacao com contagem exata e chaves estaveis; falha visivel sem base fiscal parcial; sem alteracao de formulas, gravacoes, SQL ou Edge. Integracao RPC em etapa seguinte. -->
 <!-- BUILD 2026-12-03-ALVO-CAD02 | ML/Shopee Cadastro de anuncio recolhido por padrao, abre no clique; mesma UI nas plataformas; atalhos de pre-preenchimento ML reabrem automaticamente; preserva campos, motor de margem, validacoes e historicos; zero SQL/Edge. -->
 <!-- BUILD 2026-12-03-ALVO-UNI01 | Alvo ML/Shopee unificados: Cadastro, Parametros, Fretes, Anuncios ativos; linhas compactas SKU/Produto/Preco/Margem/Metricas/Editar/Historico; ML visitas 3/7d + maior/menor, Shopee sem visitas indisponiveis; historico/encerramento sem DELETE; margem PTAX vigente, auditoria automatica; sem SQL/Edge. -->
@@ -2825,7 +2826,7 @@
     <div class="vd-messel"><button id="fm-prev">‹</button><span class="vd-mes" id="fm-mes">—</span><button id="fm-next">›</button></div>
     <h3>Canais · competência do mês</h3>
     <table class="trm" id="fm-canais"><tbody><tr><td class="ph">carregando…</td></tr></tbody></table>
-    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Balancete gerencial dos dois canais com despesas manuais e taxas efetivas de antecipação MP importadas do extrato. Juros externos manuais. Sem saldo ou recebíveis MP. Apuração fiscal ainda sujeita a conciliação.</div>
+    <div class="hint" id="fm-nota" style="font-size:11.5px;color:var(--emuted2);margin-top:10px">Balancete gerencial dos dois canais · fonte auditada no banco. Juros externos manuais. Sem saldo ou recebíveis MP. Apuração fiscal ainda sujeita a conciliação.</div>
   </div>
 <style id="fin-desp-v1-css">
 #tab-financeiro .fin-desp-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
@@ -3422,6 +3423,7 @@ function showLoginError(msg) {
 }
 
 async function logout() {
+  if(typeof finMacro!=='undefined') finMacro.limpar();
   await sb.auth.signOut();
   state.user = null;
   hide('#app');
@@ -6404,81 +6406,11 @@ const ecomFinanceiro={
   },
   // ===== TERMÔMETRO · balancete do mês — renderiza o NÚCLEO (23-A) =====
   async termometro(mkey,dFornecido,shoFornecido){
-    const box=this._g('fn-termometro'); if(!box) return;
-    const F=v=>this.fmt(v), r2=v=>Math.round((v+Number.EPSILON)*100)/100;
-    const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-    try{
-      const key=mkey||(typeof finMacro!=='undefined'&&finMacro.mes)||this.mesKey();
-      const label=this._g('fn-termo-mes'); if(label) label.textContent=this.mesNomeK(key);
-      if(key<'2026-08'){
-        box.innerHTML='<div class="fin-desp-warn">Junho e julho ficam fora da auditoria operacional por decisão da SELECTA. As receitas históricas permanecem no banco para o cálculo fiscal e RBT12 do Simples Nacional.</div>';
-        return;
-      }
-      const d=dFornecido||await this.fonte();
-      const c=this.calcMes(d,key);
-      let shp=shoFornecido;
-      if(!shp && typeof shopeeTab!=='undefined' && typeof finMacro!=='undefined'){
-        const arr=await finMacro.vendasShopee(); shp=shopeeTab.calcMes(key,arr);
-      }
-      const s=shp||{receita:0,receitaF:0,tarifas:0,fdif:0,custos:0,imposto:0,nPend:0,nF:0,nOk:0,devV:0};
-      const okDesp=d.despesas!==null;
-      // Receita do P&L e das vendas com custos/comissoes preenchidos, em ambos canais.
-      // Vendas incompletas permanecem em alerta, NUNCA tratadas como lucro zero.
-      const receita=r2(c.recF+s.receitaF),
-        taxas=r2(c.tax+s.tarifas), freteS=r2(s.fdif),
-        cmv=r2(c.cus+s.custos),
-        impostoProvisao=r2(c.imp+s.imposto),
-        dasManual=r2(c.despOpItens.filter(x=>x.categoria==='das_simples').reduce((a,x)=>a+Number(x.valor||0),0)),
-        provisaoAplicada=dasManual>0?0:impostoProvisao,
-        perdas=r2(c.perdas),
-        despesas=r2(c.despOpMes),
-        mpCusto=r2(c.mpAntecipacao||0),
-        resultado=r2(receita-taxas-freteS-cmv-provisaoAplicada-perdas-despesas-mpCusto),
-        pagas=r2(c.despPagas),apagar=r2(c.despAPagar);
-      const qtdPend=c.nPend+s.nPend, pendReceita=r2((c.rec-c.recF)+(s.receita-s.receitaF));
-      const naoReal='Balancete gerencial por competencia das vendas. Antecipacao MP por data da cobranca no extrato. Nao equivale a demonstracao de caixa nem ao balancete contabil; receitas, Shopee e tributos ainda exigem conciliacao.';
-      const line=(a,b,detail)=>'<tr><td style="padding:10px 12px;border-bottom:1px solid #293650">'+a+(detail?'<div style="font-size:10px;color:#9aabc5">'+detail+'</div>':'')+'</td><td style="padding:10px 12px;text-align:right;font-family:var(--emono);white-space:nowrap;border-bottom:1px solid #293650">'+b+'</td></tr>';
-      const f=v=>'R$ '+F(v);
-      const byCat={}; for(const x of c.despOpItens){const cat=x.categoria||'outras';byCat[cat]=(byCat[cat]||0)+Number(x.valor||0);}
-      const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>line('  ↳ '+esc((typeof finDespesas!=='undefined'&&finDespesas.CATEGORIAS[k])||k),'− '+f(v))).join('');
-      const avisos=[];
-      if(!okDesp) avisos.push('Cadastro estruturado de despesas indisponível. Aplique FIN-DESPESAS-V1 antes de registrar ou homologar resultados. '+esc(d.despErro||''));
-      if(qtdPend) avisos.push(qtdPend+' item(ns) ML/Shopee com margem incompleta; receita de R$ '+F(pendReceita)+' FORA do resultado parcial.');
-      if(c.perdasPend) avisos.push(c.perdasPend+' ocorrência(s) sem perda comprovada.');
-      if(c.despSemComprovante) avisos.push(c.despSemComprovante+' despesa(s) informada(s) sem referência de comprovante.');
-      if(dasManual>0) avisos.push('DAS da competência lançado manualmente: a provisão fiscal legada foi retirada da soma para evitar duplicidade. Confira valor e competência com o PGDAS-D.');
-      else avisos.push('Sem DAS apurado da competência: utilizado valor PROVISIONADO do motor legado. Resultado ainda estimado.');
-      if(c.despesasLegado) avisos.push(c.despesasLegado+' lançamento(s) antigo(s) de despesas fora do novo balancete até classificação/comprovação; históricos preservados.');
-      if(d.mpAntecipacoes===null) avisos.push('Eventos de antecipação MP indisponíveis: '+esc(d.mpErro||'execute o SQL MP-ANTEC-01')+'. Resultado NÃO homologado.');
-      else {
-        const cob=finMpAntecipacao.coberturaMes(d,key);
-        if(!cob.completa) avisos.push('Antecipação MP com cobertura INCOMPLETA: '+esc(cob.nota)+'. NÃO presumir taxa zero nos dias ausentes.');
-      }
-      if(c.mpManuaisPendentes.length) avisos.push(c.mpManuaisPendentes.length+' lançamento(s) MANUAIS antigos de antecipação MP preservados, mas EXCLUÍDOS da soma para evitar duplicidade. Revisar documentalmente.');
-      box.innerHTML='<div style="background:#0c1728;border:1px solid #30405c;border-radius:12px;overflow:hidden">'
-        +'<div style="padding:13px 14px;color:#a5b4cc;font-size:11px">BALANCETE GERENCIAL MENSAL · por competência da venda, não por recebimento de caixa</div>'
-        +'<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tbody>'
-        +line('Receitas ML · vendas com custos preenchidos',f(c.recF),'Total cadastrado não cancelado: '+f(c.rec))
-        +line('Receitas Shopee · itens com custos preenchidos',f(s.receitaF),'Total comercial válido: '+f(s.receita))
-        +line('<b>= Receita considerada</b>','<b>'+f(receita)+'</b>')
-        +line('(−) Comissões, taxas fixas e frete ML','− '+f(c.tax))
-        +line('(−) Antecipação MP · taxa efetiva do extrato',d.mpAntecipacoes===null?'— indisponível':'− '+f(mpCusto),'Eventos fee-release_in_advance por mês de COBRANÇA; '+(c.mpAntecipacaoQtd==null?'sem fonte':c.mpAntecipacaoQtd+' evento(s)')+'; não descontar novamente reserva_for_debt_payment')
-        +line('(−) Comissões Shopee','− '+f(s.tarifas))
-        +line('(−) Frete adicional Shopee','− '+f(freteS))
-        +line('(−) Custo das mercadorias vendidas','− '+f(cmv),'Custos associados às vendas com margem completa; não é saída de caixa em compras do mês')
-        +line('(−) Tributos provisionados nos motores legados',dasManual>0?'— provisão excluída (DAS manual)':'− '+f(impostoProvisao),'ML 4% histórico; Shopee conforme motor. Provisão substituída quando o DAS da competência for informado manualmente.')
-        +(dasManual>0?line('Provisão histórica desconsiderada (informativa)',f(impostoProvisao),'DAS manual R$ '+F(dasManual)+' já incluído nas despesas manuais; não deduzir duas vezes'): '')
-        +line('(−) Perdas informadas no ML','− '+f(perdas),'Ocorrências podem exigir conciliação')
-        +line('(−) Despesas manuais do mês'+(okDesp?'':' · indisponíveis'),okDesp?'− '+f(despesas):'—','Inclui juros de terceiros SOMENTE quando lançados manualmente; MP automático separado')
-        +cats
-        +line('↳ Despesas pagas (controle informativo)',okDesp?f(pagas):'—','Já incluídas nas despesas acima — NÃO descontar de novo')
-        +line('↳ Despesas a pagar (controle informativo)',okDesp?f(apagar):'—','Reconhecidas na competência; não equivalem a saída de caixa')
-        +'<tr style="background:#12332a"><td style="padding:14px;font-weight:700">RESULTADO GERENCIAL '+(qtdPend?'PARCIAL':'ESTIMADO')+'</td><td style="padding:14px;text-align:right;white-space:nowrap" class="fin-desp-result">'+(okDesp?f(resultado):'—')+'</td></tr>'
-        +'</tbody></table></div>'
-        +'<div class="fin-desp-help">'+naoReal+' Juros só entram pelas despesas manuais; compras para estoque não são deduzidas novamente. Os cálculos e registros históricos originais permanecem preservados.</div>'
-        +avisos.map(x=>'<div class="fin-desp-warn">⚠ '+x+'</div>').join('');
-      // Nao reintroduz o quadrante de saldo MP: consulta apenas eventos de taxa e sua cobertura.
-    }catch(e){box.innerHTML='<div class="fin-desp-warn">Falha na montagem do balancete: '+esc(e.message||e)+'</div>';}
+    // CORR-08A: somente o motor auditado alimenta o balancete central.
+    const tab=this._g('tab-financeiro');
+    if(!tab||tab.classList.contains('hidden-section')) return;
+    if(mkey) finMacro.mes=mkey;
+    return finMacro.load();
   }
 
 };
@@ -11716,12 +11648,12 @@ const finDespesas={
     const total=rows.filter(x=>x.categoria!=='antecipacao_mp').reduce((a,x)=>a+Number(x.valor||0),0),semDoc=rows.filter(x=>!x.comprovante_ref).length,
       legado=todas.filter(x=>!x.anulado_em&&!x.origem_registro);
     const th='<tr><th>Data / categoria</th><th>Descricao / situacao</th><th>Valor</th><th></th></tr>';
-    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> considerados no balancete manual de '+key+' · '+semDoc+' sem comprovante. '+(manuaisMpNaoSomados.length?'⚠ '+manuaisMpNaoSomados.length+' antecipacao(oes) MP manual(is) historica(s) preservada(s), mas FORA deste total. ':'')+'Um valor informado manualmente nao equivale a documento verificado.</div>'
+    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> informados na competência '+key+' · '+semDoc+' sem comprovante. '+(manuaisMpNaoSomados.length?'⚠ '+manuaisMpNaoSomados.length+' antecipacao(oes) MP manual(is) historica(s) preservada(s), mas FORA deste total. ':'')+'Um valor informado manualmente nao equivale a documento verificado.</div>'
       +(rows.length?'<div style="overflow-x:auto"><table class="fin-desp-compact"><thead>'+th+'</thead><tbody>'+rows.map(x=>'<tr><td>'+this.esc(String(x.data||'').slice(8,10)+'/'+String(x.data||'').slice(5,7))+'<div style="color:#9aaac0">'+this.esc(this.CATEGORIAS[x.categoria]||x.categoria||'—')+'</div></td>'
         +'<td>'+this.esc(x.descricao)+'<div style="color:#9aaac0">'+(x.situacao==='paga'?'Paga '+this.esc(x.data_pagamento||''):'A pagar')+' · '+this.esc(x.canal||'geral')+(x.comprovante_ref?' · Ref: '+this.esc(x.comprovante_ref):' · <span style="color:#facc6b">sem comprovante</span>')+'</div></td>'
         +'<td>R$ '+this.fmt(x.valor)+'</td><td><button class="fin-desp-btn" style="padding:4px 7px" data-fin-anular="'+Number(x.id)+'" title="Anular sem apagar historico">Anular</button></td></tr>').join('')+'</tbody></table></div>':'<div class="ph">Nenhuma despesa manual nesta competencia.</div>')
       +(legado.length?'<div class="fin-desp-warn">'+legado.length+' lancamento(s) antigo(s) sem classificacao no novo modelo, excluido(s) do resultado ate validacao. Os dados originais permanecem preservados.</div>':'');
-    if(st)st.innerHTML='<div class="fin-desp-ok">Cadastro de despesas habilitado · histórico preservado · juros 100% manuais. O DAS lançado por competência substitui a provisão histórica no balancete.</div>';
+    if(st)st.innerHTML='<div class="fin-desp-ok">Cadastro de despesas habilitado · histórico preservado · juros 100% manuais. O DAS manual é informativo até conciliação oficial; não é deduzido do subtotal antes dos tributos.</div>';
   }
 };
 window.finDespesas=finDespesas;
@@ -11883,39 +11815,73 @@ const finMacro={
     const all=await selectaLerTudo('ecom_shopee_vendas','id,data_solicitacao,status,receita_bruta,comissao_valor,frete_diferenca,custo_total,liberado_carteira');
     this._shp=all;return all;
   },
+  // CORR-08A: consultas mensais via RPC autorizada. Sem fallback de cálculo local.
+  _seq:0,
+  _esc(v){return String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));},
+  _money(v){return v==null||!Number.isFinite(Number(v))?'—':'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});},
+  _num(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('pt-BR');},
+  _row(label,value,big=false){return '<tr'+(big?' class="big"':'')+'><td>'+this._esc(label)+'</td><td class="n">'+this._esc(value)+'</td></tr>';},
+  _controls(enabled){for(const id of ['fin-desp-add','fin-mp-extrato-selecionar','fin-mp-extrato-confirmar','fin-mp-extrato-arquivo']){const x=this._g(id);if(x)x.disabled=!enabled;}},
+  _clear(message){
+    const table=this._g('fm-canais'),box=this._g('fn-termometro'),note=this._g('fm-nota');
+    if(table)table.querySelector('tbody').innerHTML=this._row(message,'—');
+    if(box)box.textContent=message;
+    if(note)note.textContent='Fonte: RPC financeira auditada. Sem cálculo local substitutivo.';
+    for(const id of ['fin-desp-list','fin-desp-status','fin-mp-extrato-mes','fin-mp-extrato-preview']){const x=this._g(id);if(x)x.textContent='';}
+    this._controls(false);
+  },
+  limpar(){this._seq++;this.loaded=false;this._clear('Aguardando acesso autorizado.');},
+  _validate(p,m){
+    if(!p||p.versao!=='SELECTA-FIN-V1'||p.competencia!==m+'-01')throw Error('Resposta RPC inválida ou competência divergente.');
+    for(const k of ['receita_comercial','financeiro','qualidade','cobertura_fiscal','referencia_tributaria']){
+      if(!Object.prototype.hasOwnProperty.call(p,k))throw Error('Resposta RPC incompleta: '+k);
+      if(p[k]!=null&&p[k].competencia!==m+'-01')throw Error('Competência divergente: '+k);
+    }
+    if(p.financeiro==null&&p.qualidade==null)return false;
+    if(!p.financeiro||!p.qualidade)throw Error('Blocos financeiro/qualidade incompletos.');
+    const f=p.financeiro,q=p.qualidade;
+    for(const k of ['receita_marketplaces','receita_completa_consolidada','receita_pendente_consolidada','subtotal_parcial_antes_tributos','lucro_homologado','imposto_apurado_validado','imposto_pago_validado']){
+      if(!Object.prototype.hasOwnProperty.call(f,k)||!Object.prototype.hasOwnProperty.call(q,k)||f[k]!==q[k])throw Error('Divergência entre blocos: '+k);
+    }
+    return true;
+  },
+  _render(p,m){
+    const f=p.financeiro,q=p.qualidade,n=p.cobertura_fiscal,t=p.referencia_tributaria;
+    const F=v=>this._money(v),N=v=>this._num(v),R=(l,v,b=false)=>this._row(l,v,b);
+    const table=this._g('fm-canais').querySelector('tbody'),box=this._g('fn-termometro');
+    table.innerHTML=R('Mercado Livre · receita comercial',F(f.receita_ml))+R('Mercado Livre · receita com dados completos',F(f.receita_completa_ml))+R('Mercado Livre · subtotal parcial antes dos tributos',F(f.subtotal_ml_antes_imposto))+R('Shopee · receita comercial',F(f.receita_shopee))+R('Shopee · receita com dados completos',F(f.receita_completa_shopee))+R('Shopee · resultado comercial antes dos tributos',F(f.resultado_comercial_shopee_antes_imposto))+R('EMPRESA · receita comercial',F(f.receita_marketplaces),true)+R('EMPRESA · subtotal parcial antes dos tributos',F(f.subtotal_parcial_antes_tributos),true)+R('Lucro homologado',F(f.lucro_homologado));
+    const rows=R('Receita comercial total',F(f.receita_marketplaces))+R('Receita pendente · fora do subtotal',F(f.receita_pendente_consolidada))+R('Receita considerada',F(f.receita_completa_consolidada),true)+R('Tarifas ML',F(f.tarifas_ml))+R('Tarifas Shopee',F(f.tarifas_shopee))+R('Frete adicional Shopee',F(f.frete_shopee))+R('Total de tarifas e frete considerados',F(f.tarifas_consolidadas))+R('CMV consolidado',F(f.cmv_consolidado))+R('Perdas ML registradas',F(f.perdas_registradas_ml))+R('Antecipação MP identificada · por mês da cobrança',F(f.antecipacao_identificada))+R('Despesas manuais sem DAS',F(f.despesas_sem_das))+R('SUBTOTAL PARCIAL ANTES DOS TRIBUTOS',F(f.subtotal_parcial_antes_tributos),true)+R('DAS manual informado · não validado',F(f.das_informado))+R('Imposto apurado validado',F(f.imposto_apurado_validado))+R('Imposto pago validado',F(f.imposto_pago_validado))+R('Resultado após tributos validado',F(f.resultado_consolidado_apos_tributos))+R('LUCRO HOMOLOGADO',F(f.lucro_homologado),true)+R('Custo de devoluções Shopee · separado, a conciliar',F(f.custo_devolucoes_shopee));
+    const coverage=(x,d)=>x==null||d==null?'—':N(x)+' / '+N(d)+' dias';
+    const quality=R('Conciliação ML',coverage(q.dias_ml_conciliacao,q.dias_mes))+R('Extrato conta MP',coverage(q.dias_mp_extrato,q.dias_mes))+R('Extrato antecipações MP',coverage(q.dias_mp_antecipacao,q.dias_mes))+R('Vendas/itens ML pendentes',N(q.pendentes_ml))+R('Vendas/itens Shopee pendentes',N(q.pendentes_shopee))+R('Entregues ML sem data',N(q.entregues_sem_data_ml))+R('NF-e candidatas localizadas / registros enviados ou entregues',n?N(n.vendas_com_nfe_candidata)+' / '+N(n.registros_vendas):'—')+R('Receita fiscal homologada',n?F(n.receita_fiscal_homologada):'—');
+    const fiscal=t?R('RBT12 comercial de referência',F(t.rbt12_marketplaces_referencia))+R('Histórico comercial presente',N(t.meses_presentes)+' / 12 meses')+R('Alíquota simulada · não oficial',t.aliquota_efetiva_simulada==null?'—':(Number(t.aliquota_efetiva_simulada)*100).toLocaleString('pt-BR',{maximumFractionDigits:4})+'%')+R('DAS cenário comercial · não homologado',F(t.das_cenario_comercial))+R('RBT12 oficial validado',F(t.rbt12_oficial_validado)):R('Referência tributária indisponível nesta competência','—');
+    const avisos=[...new Set([...(Array.isArray(q.pendencias_consolidadas)?q.pendencias_consolidadas:[]),...(Array.isArray(t?.ressalvas_tributarias)?t.ressalvas_tributarias:[])])];
+    const section=(title,r)=>'<h3 style="margin:14px 0 8px">'+this._esc(title)+'</h3><table class="trm"><tbody>'+r+'</tbody></table>';
+    box.innerHTML=section('Balancete gerencial · fonte auditada',rows)+section('Qualidade e cobertura documental',quality)+section('Referência tributária · não oficial',fiscal)+'<div class="fin-desp-warn">'+this._esc(q.situacao_homologacao)+' · '+this._esc(q.situacao_calendario)+'. Valores ausentes aparecem como —. Subtotal parcial não é lucro líquido ou saldo em caixa.</div>'+avisos.map(x=>'<div class="fin-desp-help">⚠ '+this._esc(x)+'</div>').join('');
+    this._g('fm-nota').textContent='Fonte única: SELECTA-FIN-V1. Competência da venda em Brasília; antecipação pela cobrança. Tributos históricos e provisões comerciais não são deduzidos neste subtotal.';
+    const mp=this._g('fin-mp-extrato-mes');if(mp)mp.textContent='Antecipações identificadas: '+F(f.antecipacao_identificada)+' · '+N(f.eventos_antecipacao)+' evento(s). Cobertura: '+coverage(q.dias_mp_antecipacao,q.dias_mes)+'.';
+  },
   async load(){
     this.mes=this.mes||ecomFinanceiro._diaLocal(new Date()).slice(0,7);
-    const lbl=this._g('fm-mes');if(!lbl)return;lbl.textContent=this.mesLabel(this.mes);
-    const tb=this._g('fm-canais').querySelector('tbody');
-    if(this.mes<'2026-08'){
-      tb.innerHTML='<tr><td colspan="2">Junho e julho foram retirados do balancete operacional. Os registros permanecem no Fiscal e na base de RBT12.</td></tr>';
-      const d={despesas:[],vendas:[]};finDespesas.render(d,this.mes);finMpAntecipacao.renderMes({mpAntecipacoes:[],mpCoberturas:[]},this.mes);await ecomFinanceiro.termometro(this.mes);return;
-    }
+    const m=this.mes,seq=++this._seq,uid=state.user?.id;
+    const current=()=>seq===this._seq&&this.mes===m&&state.user?.id===uid&&!!uid;
+    const lbl=this._g('fm-mes');if(!lbl)return;
+    lbl.textContent=this.mesLabel(m);const tl=this._g('fn-termo-mes');if(tl)tl.textContent=this.mesLabel(m);
+    this.loaded=false;this._clear('Consultando motor auditado…');
+    if(!uid){this._clear('Sessão não autenticada.');return;}
     try{
-      const [d,arr]=await Promise.all([ecomFinanceiro.fonte(true),this.vendasShopee()]);
-      const c=ecomFinanceiro.calcMes(d,this.mes),s=shopeeTab.calcMes(this.mes,arr);
-      const F=v=>'R$ '+this.fmt(v),rec=c.recF+s.receitaF,
-        mlLuc=c.luc+c.col-c.perdas-(c.mpAntecipacao||0),shLuc=s.lucro,
-        dasManual=c.despOpItens.filter(x=>x.categoria==='das_simples').reduce((a,x)=>a+Number(x.valor||0),0),
-        ajusteProvisao=dasManual>0?c.imp+s.imposto:0,
-        resultado=mlLuc+shLuc-c.despOpMes+ajusteProvisao,
-        pend=c.nPend+s.nPend;
-      tb.innerHTML='<tr><td>Mercado Livre · receita considerada</td><td class="n">'+F(c.recF)+'</td></tr>'
-        +'<tr><td>↳ ML · resultado gerencial após antecipação MP identificada</td><td class="n">'+F(mlLuc)+'</td></tr>'
-        +'<tr><td>↳ MP · antecipação efetiva do extrato ('+(c.mpAntecipacaoQtd==null?'indisponível':c.mpAntecipacaoQtd+' evento(s)')+')</td><td class="n">'+(c.mpAntecipacao==null?'—':'− '+F(c.mpAntecipacao))+'</td></tr>'
-        +'<tr><td>Shopee · receita considerada</td><td class="n">'+F(s.receitaF)+'</td></tr>'
-        +'<tr><td>↳ Shopee · resultado gerencial antes de despesas gerais</td><td class="n">'+F(shLuc)+'</td></tr>'
-        +'<tr><td>Despesas lançadas manualmente (incl. juros e DAS, se lançado)</td><td class="n">'+(d.despesas===null?'indisponível':'− '+F(c.despOpMes))+'</td></tr>'
-        +(dasManual>0?'<tr><td>Ajuste: retirar provisão de imposto já substituída por DAS manual</td><td class="n">+ '+F(ajusteProvisao)+'</td></tr>':'')
-        +'<tr class="big"><td>EMPRESA · receita considerada</td><td class="n">'+F(rec)+'</td></tr>'
-        +'<tr class="big"><td>EMPRESA · resultado gerencial parcial</td><td class="n '+(resultado<0?'neg':'pos')+'">'+(d.despesas===null?'—':F(resultado))+'</td></tr>'
-        +'<tr><td>Vendas/itens sem resultado completo</td><td class="n">'+pend+'</td></tr>';
-      const nota=this._g('fm-nota');if(nota)nota.textContent='Resultado por competência da venda; despesas manuais por competência. Juros de terceiros não são calculados automaticamente. Tributos provisórios, antecipações e taxas efetivas ainda precisam ser conciliados; não se trata de lucro contábil definitivo.';
-      finDespesas.render(d,this.mes);
-      finMpAntecipacao.renderMes(d,this.mes);
-      await ecomFinanceiro.termometro(this.mes,d,s);
-      this.loaded=true;
-    }catch(e){tb.innerHTML='<tr><td class="neg">Falha ao carregar Financeiro: '+finDespesas.esc(e.message||e)+'</td></tr>';}
+      const {data,error}=await sb.rpc('selecta_fin_painel_v1',{p_competencia:m+'-01'});
+      if(!current())return;
+      if(error)throw error;
+      const disponivel=this._validate(data,m);
+      if(m<'2026-08'){this._clear('Competência fora da auditoria operacional. Receitas preservadas no Fiscal.');return;}
+      if(disponivel)this._render(data,m);else this._clear('Nenhuma base mensal localizada. Não presumir zero.');
+      // CRUD de despesas existente: somente sua lista, sem recalcular o balancete.
+      let despesas=null,despErro=null;
+      try{despesas=await selectaLerTudo('ecom_despesa_op','id,data,descricao,valor,competencia,categoria,canal,situacao,data_pagamento,comprovante_ref,origem_registro,anulado_em,criado_em');}catch(e){despErro=e.message||String(e);}
+      if(!current())return;
+      this._controls(true);finDespesas.render({despesas,despErro},m);
+      this.loaded=disponivel;
+    }catch(e){if(current())this._clear(e.code==='42501'?'Acesso ao novo motor financeiro não autorizado.':'Falha na consulta auditada: '+(e.message||String(e)));}
   },
   wire(){const p=this._g('fm-prev'),n=this._g('fm-next');if(p)p.addEventListener('click',()=>this.shift(-1));if(n)n.addEventListener('click',()=>this.shift(1));}
 };
