@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-ALVO-BARRA01 | ML/Shopee: popover Custo USD, acoes Editar em uma linha (Salvar/Cancelar/Pausar ou Reativar/Encerrar historico); mantem gate, avisos e detalhes na faixa auxiliar. Zero SQL/Edge/formulas. -->
 <!-- BUILD 2026-12-05-ALVO-USD05 | Alvo ML/Shopee: popover custo cadastrado em USD, liquido ML apos provisao MP (sem mexer no motor), revisao USD 5 dias e aviso vermelho no link detalhes, remove selo reputacao apenas do Editar. Catalogo revisao 5d. Sem SQL/Edge; logs, margem, historicos e fretes preservados. -->
 <!-- BUILD 2026-12-05-CORR08A | Financeiro central via RPC SELECTA-FIN-V1; cobertura e referencia fiscal, sem fallback local; relatorios dos canais e Fiscal legados ainda pendentes. Sem SQL/Edge/cron. -->
 <!-- BUILD 2026-12-05-CORR07E | Paginacao com contagem exata e chaves estaveis; falha visivel sem base fiscal parcial; sem alteracao de formulas, gravacoes, SQL ou Edge. Integracao RPC em etapa seguinte. -->
@@ -2896,8 +2897,11 @@
 :is(#tab-ecommerce,#tab-shopee) .slc-ann-detail>div{max-width:1050px}
 :is(#tab-ecommerce,#tab-shopee) .slc-ann-detail .al-sugbox{max-width:none}
 :is(#tab-ecommerce,#tab-shopee) .slc-ann-detail .alm-row{max-width:960px}
-:is(#tab-ecommerce,#tab-shopee) .slc-status-actions{border-top:1px dashed var(--eborder);padding-top:9px;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-:is(#tab-ecommerce,#tab-shopee) .slc-status-actions .danger{color:#fca5a5;border-color:rgba(239,68,68,.35)}
+:is(#tab-ecommerce,#tab-shopee) .slc-edit-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:8px;max-width:100%;overflow-x:auto;padding-bottom:2px}
+:is(#tab-ecommerce,#tab-shopee) .slc-edit-actions>button{flex:0 0 auto}
+:is(#tab-ecommerce,#tab-shopee) .slc-edit-assist{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;min-height:23px}
+:is(#tab-ecommerce,#tab-shopee) .slc-edit-assist>.msim-det{margin-left:auto}
+:is(#tab-ecommerce,#tab-shopee) .slc-edit-actions .danger{color:#fca5a5;border-color:rgba(239,68,68,.35)}
 #tab-shopee .slc-settings-card{margin:10px 0 0;padding:10px 13px}
 #tab-shopee .slc-settings-card summary{cursor:pointer;list-style:none;user-select:none}
 #tab-shopee .slc-settings-card summary h3{display:inline;margin:0;font-size:13px}
@@ -7070,14 +7074,13 @@ const ecomAlvo={
       +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgp><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
       +'<div class="efield"><label>Motivo da alteração *</label><input class="vinput" data-ef="motivo" placeholder="descreva por que está alterando (obrigatório para gravar)"></div>'
       +'<div data-alsim="'+id+'" style="display:none"></div>'
-      +'<div style="display:flex;gap:8px;align-items:center"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button><label data-alovr style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" data-ef="ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label><span class="vmsg" data-alemsg="'+id+'"></span>'
-      +'<details class="msim-det"><summary>\u25B8 detalhes do cálculo</summary><div class="msim-meta2" data-msim-meta2><div class="meta-grid">—</div></div></details>'
-      +'</div>'
-      +'<div class="slc-status-actions"><span class="faint">Situação do anúncio</span>'
+      +'<div class="slc-edit-actions"><button class="vbtn sm" data-alsave="'+id+'">Salvar</button><button class="vbtn sm" data-alcancel="'+id+'" style="background:var(--epanel3);color:var(--emuted)">Cancelar</button>'
       +(an.ativo===false?'<span style="color:var(--ered)">ENCERRADO · somente histórico</span>'
-        : (an.pausado?'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="0">Reativar</button>':'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="1">Pausar</button>')
-          +'<button type="button" class="slc-ann-btn danger" data-aldel="'+id+'">Encerrar (preservar histórico)</button>')
-      +'</div>';
+        : (an.pausado?'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="0">Reativar anúncio</button>':'<button type="button" class="slc-ann-btn" data-alpause="'+id+'" data-alpausev="1">Pausar anúncio</button>')
+          +'<button type="button" class="slc-ann-btn danger" data-aldel="'+id+'">Encerrar (histórico)</button>')
+      +'</div>'
+      +'<div class="slc-edit-assist"><label data-alovr style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" data-ef="ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label><span class="vmsg" data-alemsg="'+id+'"></span>'
+      +'<details class="msim-det"><summary>\u25B8 detalhes do cálculo</summary><div class="msim-meta2" data-msim-meta2><div class="meta-grid">—</div></div></details></div>';
     box.style.display=''; const det=box.closest('.slc-ann-detail'); if(det) det.style.display='';
     box.classList.add('editing');
     box.querySelectorAll('[data-ef="cod"],[data-ef="preco"],[data-ef="promo"]').forEach(el=>el.addEventListener('input',()=>this.renderSim(id)));
@@ -7368,7 +7371,7 @@ const ecomAlvo={
         const colchaoPct=0; // COM03: excluido da margem comercial
         const impPct=(typeof ecom!=='undefined'&&ecom.impostoPrecificacaoPct)?ecom.impostoPrecificacaoPct():SELECTA_TAXA_PRECIFICACAO.percentual;
         elMeta.innerHTML='<div class="meta-grid">'
-          +'<span class="vig">custo cadastrado: US$ '+this._fmtBR(gate.prod.custo_usd)+(promoAtiva?' · promoção vigente':'')+'</span>'
+          +'<span class="vig">Custo: US$ '+this._fmtBR(gate.prod.custo_usd)+(promoAtiva?' · promoção vigente':'')+'</span>'
           +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">'+this._fmtBR(selectaUSD.custo(gate.prod))+'</span>'
           +'<span class="k">comissão ('+comOrigem+')</span><span class="vv">'+comPct.toFixed(2)+'%</span>'
           +((efet.comFixa>0)?'<span class="k">tarifa fixa (ML)</span><span class="vv">'+this._fmtBR(efet.comFixa)+'</span>':'') // BUILD 2026-09-15-L
@@ -10974,14 +10977,13 @@ const shopeeTab={
       +'<div class="efield" style="grid-column:2/4"><label>&nbsp;</label><div class="vinput" style="color:var(--emuted);display:flex;align-items:center;font-size:12px">nº do anúncio na Central (final do link) — altere apenas para corrigir</div></div></div>'
       +'<div class="hintline" id="shp-ct-echo" style="display:none"></div>'
       +'<div class="efield"><label>Motivo da alteração *</label><input class="vinput" id="shp-ct-motivo" placeholder="descreva por que está alterando (obrigatório para gravar)"></div>'
-      +'<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button class="vbtn sm" id="shp-ct-save" onclick="shopeeTab.ctlSalvar()">Salvar</button>'
+      +'<div class="slc-edit-actions"><button class="vbtn sm" id="shp-ct-save" onclick="shopeeTab.ctlSalvar()">Salvar</button>'
       +'<button class="vbtn sm" style="background:var(--epanel3);color:var(--emuted)" onclick="shopeeTab.ctlEditar('+a.id+')">Cancelar</button>'
-      +'<label id="shp-ct-ovrlbl" style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" id="shp-ct-ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label>'
+      +(a.pausado?'<button type="button" class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',false)">Reativar anúncio</button>':'<button type="button" class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',true)">Pausar anúncio</button>')
+      +'<button type="button" class="slc-ann-btn danger" onclick="shopeeTab.ctlEncerrar('+a.id+')">Encerrar (histórico)</button></div>'
+      +'<div class="slc-edit-assist"><label id="shp-ct-ovrlbl" style="display:none;align-items:center;gap:6px;font-size:12px;color:var(--eamber);cursor:pointer;user-select:none"><input type="checkbox" id="shp-ct-ovr" style="accent-color:var(--eamber)"> ⚠ Liberar abaixo do piso</label>'
       +'<span class="hintline" id="shp-ct-msg" style="margin:0"></span>'
-      +'<details class="msim-det"><summary>▸ detalhes do cálculo</summary><div class="msim-meta2" id="shp-ct-meta"><div class="meta-grid">—</div></div></details></div>'
-      +'<div class="slc-status-actions"><span class="faint">Situação do anúncio</span>'
-      +(a.pausado?'<button class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',false)">Reativar</button>':'<button class="slc-ann-btn" onclick="shopeeTab.pausar('+a.id+',true)">Pausar</button>')
-      +'<button class="slc-ann-btn danger" onclick="shopeeTab.ctlEncerrar('+a.id+')">Encerrar (preservar histórico)</button></div>';
+      +'<details class="msim-det"><summary>▸ detalhes do cálculo</summary><div class="msim-meta2" id="shp-ct-meta"><div class="meta-grid">—</div></div></details></div>';
   },
   ctlEditar(id){ this.ctlEditId=(this.ctlEditId===id)?null:id; this.prodCt=null; this.renderControle(); },
   _ctlPaint(sel,m,vigente){
@@ -11018,7 +11020,7 @@ const shopeeTab={
         resumo.title=vencida?('Preço USD sem revisão válida há mais de '+SELECTA_PRAZO_REVISAO_USD_DIAS+' dias. Confirme no Catálogo.'):''; }
     }
     if(meta){ if(efet&&efet.ok){ meta.innerHTML='<div class="meta-grid">'
-        +'<span class="vig">custo cadastrado: '+(prodUsd&&Number(prodUsd.custo_usd)>0?'US$ '+this.fmt(prodUsd.custo_usd):'US$ —')+(promoAtiva?' · promoção vigente':'')+'</span>'
+        +'<span class="vig">Custo: '+(prodUsd&&Number(prodUsd.custo_usd)>0?'US$ '+this.fmt(prodUsd.custo_usd):'US$ —')+(promoAtiva?' · promoção vigente':'')+'</span>'
         +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">R$ '+this.fmt(custo)+'</span>'
         +'<span class="k">tarifa ('+this.esc(efet.t.rotulo)+')</span><span class="vv">'+efet.t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(efet.t.fixa)+' = R$ '+this.fmt(efet.t.total)+'</span>'
         +'<span class="k">imposto</span><span class="vv">'+(this.FIXOS.IMPOSTO*100)+'% · R$ '+this.fmt(efet.imposto)+'</span>'
