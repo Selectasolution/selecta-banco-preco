@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-FIN-UX01 | Financeiro > Despesas: titulo Lancamentos, retirada de textos informativos e resumo repetitivo, avisos de excecao preservados. Zero alteracao de dados, calculos, SQL/Edge. -->
 <!-- BUILD 2026-12-05-CORR08A-UI-C01 | Financeiro: modelo C aprovado, quatro sub-abas, DRE via RPC intacta, sem SQL/Edge; base ALVO-BUSCA04 09h15. -->
 <!-- BUILD 2026-12-05-ALVO-BUSCA04 | ML: pesquisa única com menu interno de ordenação (mais/menos procurados, margem decrescente, preco vigente decrescente); default visitas 3d desc, preserva ativos/pausados/encerrados e motor de margem; remove filtros de periodo e subtitulo. Zero SQL/Edge. -->
 <!-- BUILD 2026-12-05-AF-BTN03 | destaque automático de Promoção/Afiliados quando ativos/preenchidos; visual reforçado; preserva simuladores e gravação. -->
@@ -2963,7 +2964,7 @@
   <section id="fin-pane-bal" class="fin-c-pane"><div class="fin-c-panel" id="fn-termometro"></div></section>
   <section id="fin-pane-desp" class="fin-c-pane" hidden>
       <div class="fin-c-panel">
-        <div class="fin-desp-toolbar"><div><h3 style="margin:0">Lançamentos manuais</h3><div class="fin-desp-help">Lance manualmente custos operacionais e juros por competência. Não repita custos de produtos, tarifas ML/Shopee ou antecipação MP importada automaticamente; juros externos são manuais.</div></div><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
+        <div class="fin-desp-toolbar"><h3 style="margin:0">Lançamentos</h3><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
         <div id="fin-desp-resumo"></div><div id="fin-desp-status"></div><div id="fin-desp-list"><div class="ph">Selecione um mês no Financeiro.</div></div>
         <div id="fin-mp-antec-painel" style="margin-top:14px;border-top:1px solid #2e4558;padding-top:13px">
           <div class="fin-desp-toolbar"><div><strong style="color:#91eac9;font-size:12.5px">Antecipação Mercado Pago · despesas efetivas</strong>
@@ -11831,12 +11832,12 @@ const finDespesas={
     const total=rows.filter(x=>x.categoria!=='antecipacao_mp').reduce((a,x)=>a+Number(x.valor||0),0),semDoc=rows.filter(x=>!x.comprovante_ref).length,
       legado=todas.filter(x=>!x.anulado_em&&!x.origem_registro);
     const th='<tr><th>Data / categoria</th><th>Descricao / situacao</th><th>Valor</th><th></th></tr>';
-    el.innerHTML='<div class="fin-desp-help"><b>'+rows.length+' lancamento(s) · R$ '+this.fmt(total)+'</b> informados na competência '+key+' · '+semDoc+' sem comprovante. '+(manuaisMpNaoSomados.length?'⚠ '+manuaisMpNaoSomados.length+' antecipacao(oes) MP manual(is) historica(s) preservada(s), mas FORA deste total. ':'')+'Um valor informado manualmente nao equivale a documento verificado.</div>'
+    el.innerHTML=(manuaisMpNaoSomados.length?'<div class="fin-desp-warn">⚠ '+manuaisMpNaoSomados.length+' antecipacao(oes) MP manual(is) historica(s) preservada(s), mas FORA deste total.</div>':'')
       +(rows.length?'<div style="overflow-x:auto"><table class="fin-desp-compact"><thead>'+th+'</thead><tbody>'+rows.map(x=>'<tr><td>'+this.esc(String(x.data||'').slice(8,10)+'/'+String(x.data||'').slice(5,7))+'<div style="color:#9aaac0">'+this.esc(this.CATEGORIAS[x.categoria]||x.categoria||'—')+'</div></td>'
         +'<td>'+this.esc(x.descricao)+'<div style="color:#9aaac0">'+(x.situacao==='paga'?'Paga '+this.esc(x.data_pagamento||''):'A pagar')+' · '+this.esc(x.canal||'geral')+(x.comprovante_ref?' · Ref: '+this.esc(x.comprovante_ref):' · <span style="color:#facc6b">sem comprovante</span>')+'</div></td>'
         +'<td>R$ '+this.fmt(x.valor)+'</td><td><button class="fin-desp-btn" style="padding:4px 7px" data-fin-anular="'+Number(x.id)+'" title="Anular sem apagar historico">Anular</button></td></tr>').join('')+'</tbody></table></div>':'<div class="ph">Nenhuma despesa manual nesta competencia.</div>')
       +(legado.length?'<div class="fin-desp-warn">'+legado.length+' lancamento(s) antigo(s) sem classificacao no novo modelo, excluido(s) do resultado ate validacao. Os dados originais permanecem preservados.</div>':'');
-    if(st)st.innerHTML='<div class="fin-desp-ok">Cadastro de despesas habilitado · histórico preservado · juros 100% manuais. O DAS manual é informativo até conciliação oficial; não é deduzido do subtotal antes dos tributos.</div>';
+    if(st)st.textContent='';
   }
 };
 window.finDespesas=finDespesas;
