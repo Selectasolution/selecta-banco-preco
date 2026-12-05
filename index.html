@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-CORR07E | Paginacao com contagem exata e chaves estaveis; falha visivel sem base fiscal parcial; sem alteracao de formulas, gravacoes, SQL ou Edge. Integracao RPC em etapa seguinte. -->
 <!-- BUILD 2026-12-03-ALVO-CAD02 | ML/Shopee Cadastro de anuncio recolhido por padrao, abre no clique; mesma UI nas plataformas; atalhos de pre-preenchimento ML reabrem automaticamente; preserva campos, motor de margem, validacoes e historicos; zero SQL/Edge. -->
 <!-- BUILD 2026-12-03-ALVO-UNI01 | Alvo ML/Shopee unificados: Cadastro, Parametros, Fretes, Anuncios ativos; linhas compactas SKU/Produto/Preco/Margem/Metricas/Editar/Historico; ML visitas 3/7d + maior/menor, Shopee sem visitas indisponiveis; historico/encerramento sem DELETE; margem PTAX vigente, auditoria automatica; sem SQL/Edge. -->
 <!-- BUILD 2026-11-29-FIN-MP-CARD02 | ML Relatorios: substitui KPI "Capital de giro preso" por custo real de antecipacao MP (eventos fee-release_in_advance da competencia, com cobertura de extrato); ajusta Termometro ML para resultado gerencial sem deducao de colchao historico e com taxa MP uma vez; mantem receitas pendentes fora do resultado; notas legadas atualizadas. Shopee: apresenta lucro sem reserva comercial historica no relatorio (alinha Financeiro consolidado), preservando calculos e registros originais. NENHUM SQL/Edge/cron, nenhuma tabela alterada. -->
@@ -1689,7 +1690,8 @@
       </div>
     </nav>
 
-    <div id="fis-sql-warn" class="fis-alert crit" style="display:none"><b>SQL do módulo não aplicado.</b> Rode <code>fiscal_v0.1.sql</code> no Supabase. Até lá as telas abaixo ficam em modo leitura parcial.</div>
+    <div id="fis-sql-warn" class="fis-alert crit" style="display:none"></div>
+    <div class="fis-alert warn">Referência legada não homologada. O RBT12 e o DAS oficiais dependem da conciliação NF-e e PGDAS-D. Novo motor em integração.</div>
 
     <!-- ===== Q1 CRONÔMETRO ===== -->
     <div class="fis-pane active" id="fis-pane-cronometro">
@@ -3319,6 +3321,36 @@ const CONFIG = {
 };
 
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+
+// CORR-07E: leitura paginada com contagem exata, ordem estavel e rejeicao de base parcial.
+async function selectaPaginar(tabela, campos, modificar=null, chaves=['id']) {
+  try {
+    const linhas=[], vistos=new Set(); let total=null, offset=0;
+    const montar=()=>{let q=sb.from(tabela).select(campos,{count:'exact'}); if(modificar) q=modificar(q); for(const chave of chaves) q=q.order(chave,{ascending:true}); return q;};
+    for(let pagina=0;pagina<2000;pagina++) {
+      const r=await montar().range(offset,offset+499);
+      if(r.error) throw r.error;
+      if(!Number.isSafeInteger(r.count)||r.count<0||!Array.isArray(r.data)) throw new Error(tabela+': contagem ou resposta invalida.');
+      if(total===null) total=r.count;
+      if(r.count!==total) throw new Error(tabela+': base mudou durante a leitura; recarregue.');
+      for(const row of r.data){
+        if(chaves.some(k=>row[k]==null)) throw new Error(tabela+': chave de paginacao ausente.');
+        const k=JSON.stringify(chaves.map(c=>row[c]));
+        if(vistos.has(k)) throw new Error(tabela+': chave repetida durante a leitura; recarregue.');
+        vistos.add(k); linhas.push(row);
+      }
+      offset+=r.data.length;
+      if(offset>total) throw new Error(tabela+': quantidade superior a contagem.');
+      if(offset===total) return {data:linhas,error:null,count:total};
+      if(!r.data.length) throw new Error(tabela+': resposta incompleta; recarregue.');
+    }
+    throw new Error(tabela+': limite de seguranca de paginacao atingido.');
+  } catch(error) {return {data:null,error,count:null};}
+}
+async function selectaLerTudo(tabela,campos,modificar=null,chaves=['id']){
+  const r=await selectaPaginar(tabela,campos,modificar,chaves); if(r.error) throw r.error; return r.data;
+}
+
 
 // =====================================================================
 // ESTADO
@@ -5772,15 +5804,12 @@ const ecomVendas={
   // Cancelado/perda: consultaveis na Consulta gerencial (Relatorios > Historico).
   async load(){ const box=this._g('vd-list');
     try{ const campos='id,ml_pedido_id,produto,marca,modelo,produto_codigo,preco_venda,quantidade,status,data_solicitacao,data_embarque,prazo_postagem,envio_substatus,envio_atualizado_em,codigo_rastreio,ocorrencia,ocorrencia_em,custo_total,taxas_ml_total,prejuizo_valor';
-      let r=await sb.from('ecom_vendas')
-        .select(campos+',passou_curitiba_em')
-        .in('status',['a_enviar','enviado'])
-        .order('data_solicitacao',{ascending:false});
+      let r=await selectaPaginar('ecom_vendas',campos+',passou_curitiba_em',q=>q.in('status',['a_enviar','enviado']).order('data_solicitacao',{ascending:false}));
       this.curitibaDisponivel=!r.error;
       // Se o SQL ainda nao tiver sido aplicado, toda a fila anterior continua funcionando.
       if(r.error&&/passou_curitiba_em/i.test(r.error.message||'')){
         this.curitibaDisponivel=false;
-        r=await sb.from('ecom_vendas').select(campos).in('status',['a_enviar','enviado']).order('data_solicitacao',{ascending:false});
+        r=await selectaPaginar('ecom_vendas',campos,q=>q.in('status',['a_enviar','enviado']).order('data_solicitacao',{ascending:false}));
       }
       if(r.error) throw r.error;
       // BUILD 2026-08-20-G: familia PERDA e venda finalizada — sai da aba Vendas, vive no Historico
@@ -6065,8 +6094,7 @@ const ecomFinanceiro={
     if(!validas.length) return {mapa,pend};
     try{
       const ini=validas[0]+'T00:00:00-03:00', fim=validas[validas.length-1]+'T23:59:59-03:00';
-      const q=await sb.from('ecom_vendas').select('id,status,data_entrega,data_solicitacao,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,taxas_ml_total,custo_unitario,custo_total,resultado_liquido,imposto_valor')
-        .eq('status','entregue').gte('data_entrega',ini).lte('data_entrega',fim).order('data_entrega',{ascending:true});
+      const q=await selectaPaginar('ecom_vendas','id,status,data_entrega,data_solicitacao,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,taxas_ml_total,custo_unitario,custo_total,resultado_liquido,imposto_valor',q=>q.eq('status','entregue').gte('data_entrega',ini).lte('data_entrega',fim).order('data_entrega',{ascending:true}));
       if(q.error) throw q.error;
       (q.data||[]).forEach(v=>{ if(!v.data_entrega) return; const k=ecomVendas._spKey(new Date(v.data_entrega)); if(!(k in mapa)) return; const lr=this.lucroRealizadoPedido(v); if(lr==null) pend[k]=(pend[k]||0)+1; else mapa[k]=Math.round((mapa[k]+lr)*100)/100; });
     }catch(e){ console.warn('Lucro realizado por dia indisponível:',e.message); }
@@ -6075,8 +6103,7 @@ const ecomFinanceiro={
   // BUILD 2026-10-12-A: Vendas dia — vendas feitas HOJE (data da venda em Brasilia); zera a meia-noite; cancelado fora
   async vendasDia(){ const box=this._g('vd-dia'); if(!box) return; const V=ecomVendas; const hoje=V.hojeSP();
     const lb=this._g('vd-dia-data'); if(lb) lb.textContent=V.diaLabel(hoje);
-    try{ const r=await sb.from('ecom_vendas').select('id,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao')
-        .gte('data_solicitacao',hoje+'T00:00:00-03:00').order('data_solicitacao',{ascending:false});
+    try{ const r=await selectaPaginar('ecom_vendas','id,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao',q=>q.gte('data_solicitacao',hoje+'T00:00:00-03:00').order('data_solicitacao',{ascending:false}));
       if(r.error) throw r.error;
       const itens=(r.data||[]).filter(v=>v.status!=='cancelado'&&V._spKey(new Date(v.data_solicitacao))===hoje);
       const vendas=new Set(itens.map(v=>String(v.ml_pack_id||v.ml_pedido_id||v.id))).size, un=V.unid(itens);
@@ -6090,7 +6117,7 @@ const ecomFinanceiro={
     }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
   async loadList(){ const box=this._g('fn-list');
-    try{ const r=await sb.from('ecom_vendas').select('id,ml_pedido_id,produto,produto_codigo,marca,modelo,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,custo_total,prazo_postagem,ocorrencia,data_solicitacao').eq('status','a_enviar').order('data_solicitacao',{ascending:false});
+    try{ const r=await selectaPaginar('ecom_vendas','id,ml_pedido_id,produto,produto_codigo,marca,modelo,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,custo_total,prazo_postagem,ocorrencia,data_solicitacao',q=>q.eq('status','a_enviar').order('data_solicitacao',{ascending:false}));
       if(r.error) throw r.error; const itens=r.data||[]; this._fila=itens; // BUILD 2026-10-10-A: fonte unica da faixa, da lista e do PDF por dia
       // BUILD 2026-08-25-H: descricao canonica do catalogo (mesma regra do pdfCompra) para leitura/cotacao
       this._cat={}; this._custosHoje={}; const cods=[...new Set(itens.map(v=>v.produto_codigo).filter(Boolean))];
@@ -6291,51 +6318,19 @@ const ecomFinanceiro={
     if(!force && this._fonteCache.d && now-this._fonteCache.t<4000) return this._fonteCache.d;
     // FIN-BAL01: pagina TODAS as vendas. Evita truncamento silencioso em 1000 linhas Supabase.
     const campos='id,ml_pedido_id,produto,produto_codigo,uf,status,data_solicitacao,data_entrega,data_liberacao_mp,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,taxas_ml_total,valor_recebido_ml,custo_total,colchao_valor,imposto_valor,resultado_liquido,margem_pct,ocorrencia,prejuizo_valor';
-    const vendasAll=[];
-    for(let off=0;off<100000;off+=800){
-      const r=await sb.from('ecom_vendas').select(campos).order('id',{ascending:true}).range(off,off+799);
-      if(r.error) throw r.error;
-      vendasAll.push(...(r.data||[]));
-      if((r.data||[]).length<800) break;
-      if(off+800>=100000) throw new Error('Limite de paginação excedido em ecom_vendas.');
-    }
+    const vendasAll=await selectaLerTudo('ecom_vendas',campos);
     const vendas=vendasAll.filter(v=>!(v.status==='cancelado'&&!v.ocorrencia));
     let despesas=null,despErro=null;
     try{
-      const itens=[];
-      for(let off=0;off<20000;off+=800){
-        const r=await sb.from('ecom_despesa_op')
-          .select('id,data,descricao,valor,competencia,categoria,canal,situacao,data_pagamento,comprovante_ref,origem_registro,anulado_em,criado_em')
-          .order('id',{ascending:true}).range(off,off+799);
-        if(r.error) throw r.error;
-        itens.push(...(r.data||[]));
-        if((r.data||[]).length<800) break;
-        if(off+800>=20000) throw new Error('Limite de paginação de despesas atingido.');
-      }
+      const itens=await selectaLerTudo('ecom_despesa_op','id,data,descricao,valor,competencia,categoria,canal,situacao,data_pagamento,comprovante_ref,origem_registro,anulado_em,criado_em');
       despesas=itens;
     }catch(e){ despErro=e&&e.message||String(e); }
     // Eventos auditados de antecipacao MP: fonte EXCLUSIVA das taxas efetivas.
     // Nenhum saldo, previsao de recebimento ou cobranca por percentual presumido.
     let mpAntecipacoes=null,mpCoberturas=null,mpErro=null;
     try{
-      const ev=[];
-      for(let off=0;off<20000;off+=800){
-        const q=await sb.from('ecom_mp_antecipacao_eventos')
-          .select('source_id,ocorrido_em,competencia,valor,arquivo_origem')
-          .order('source_id',{ascending:true}).range(off,off+799);
-        if(q.error)throw q.error;
-        ev.push(...(q.data||[]));if((q.data||[]).length<800)break;
-        if(off+800>=20000)throw new Error('Limite de paginacao de eventos MP alcançado');
-      }
-      const cob=[];
-      for(let off=0;off<5000;off+=800){
-        const q=await sb.from('ecom_mp_extrato_cobertura')
-          .select('arquivo_origem,periodo_ini,periodo_fim,qtd_taxas_identificadas')
-          .order('periodo_fim',{ascending:false}).range(off,off+799);
-        if(q.error)throw q.error;
-        cob.push(...(q.data||[]));if((q.data||[]).length<800)break;
-        if(off+800>=5000)throw new Error('Limite de extratos MP alcançado');
-      }
+      const ev=await selectaLerTudo('ecom_mp_antecipacao_eventos','source_id,ocorrido_em,competencia,valor,arquivo_origem',null,['source_id']);
+      const cob=await selectaLerTudo('ecom_mp_extrato_cobertura','arquivo_origem,periodo_ini,periodo_fim,qtd_taxas_identificadas',q=>q.order('periodo_fim',{ascending:false}),['arquivo_origem']);
       mpAntecipacoes=ev;mpCoberturas=cob;
     }catch(e){mpErro=e&&e.message||String(e);}
     // Capital de terceiros e juros de investidores FORA desta fonte e do resultado.
@@ -6498,7 +6493,7 @@ const ecomHistorico={
   fmtD:iso=>iso?new Date(iso).toLocaleDateString('pt-BR'):'—',
   fmtDT(iso){ if(!iso) return ''; const d=new Date(iso); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); },
   async load(){ const box=this._g('hs-list');
-    try{ const r=await sb.from('ecom_vendas').select('id,ml_pedido_id,ml_pack_id,anuncio_mlb,produto_codigo,produto,preco_venda,data_solicitacao,data_embarque,data_entrega,status,comissao_valor,custo_unitario,editado_em,ocorrencia').in('status',['enviado','entregue']).order('data_embarque',{ascending:false,nullsFirst:false});
+    try{ const r=await selectaPaginar('ecom_vendas','id,ml_pedido_id,ml_pack_id,anuncio_mlb,produto_codigo,produto,preco_venda,data_solicitacao,data_embarque,data_entrega,status,comissao_valor,custo_unitario,editado_em,ocorrencia',q=>q.in('status',['enviado','entregue']).order('data_embarque',{ascending:false,nullsFirst:false}));
       if(r.error) throw r.error; this._itens=r.data||[]; this._wireBusca(); this.render(this._filtrar(this._itens));
     }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
@@ -6677,7 +6672,7 @@ const ecomAlvo={
   async load(){
     await selectaUSD.atualizar(true);
     try{ if(typeof ecom!=='undefined' && !ecom.loaded){ await ecom.loadFreteTbl(); await ecom.loadComissoes(); await ecom.loadProdutos(); ecom.loaded=true; } }catch(_e){}
-    try{ const rv=await sb.from('ecom_vendas').select('produto,produto_codigo,anuncio_mlb,uf,receita_bruta,resultado_liquido,status,data_solicitacao');
+    try{ const rv=await selectaPaginar('ecom_vendas','id,produto,produto_codigo,anuncio_mlb,uf,receita_bruta,resultado_liquido,status,data_solicitacao');
       const ra=await sb.from('ecom_anuncios').select('*').order('data_publicacao',{ascending:false});
       const rp=await sb.from('ecom_produtos').select('codigo,produto,marca,modelo,capacidade,interface,ativo'); // BUILD 2026-10-16-A: sem preco
       if(rv.error) throw rv.error; if(ra.error) throw ra.error;
@@ -6851,8 +6846,8 @@ const ecomAlvo={
   },
   // BUILD -M · card Candidatos a importação mora na aba VENDAS — refresh independente do painel Alvo
   async refreshCandidatos(){
-    try{ const rv=await sb.from('ecom_vendas').select('produto,produto_codigo,anuncio_mlb,uf,receita_bruta,resultado_liquido,status,data_solicitacao');
-      if(!rv.error){ this.vendas=(rv.data||[]).filter(v=>v.status!=='cancelado'); }
+    try{ const rv=await selectaPaginar('ecom_vendas','id,produto,produto_codigo,anuncio_mlb,uf,receita_bruta,resultado_liquido,status,data_solicitacao');
+      if(rv.error) throw rv.error; this.vendas=(rv.data||[]).filter(v=>v.status!=='cancelado');
       this.renderImport();
     }catch(e){ const b=this._g('al-import'); if(b) b.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
@@ -10406,25 +10401,26 @@ window.fiscal = (function(){
 
   /* ---------- carga ---------- */
   async function loadBase(){
-    S.sqlOk=true;
-    const q=async(t,sel,mod)=>{ let qb=sb.from(t).select(sel); if(mod) qb=mod(qb); const {data,error}=await qb; if(error){ if(isSqlMissing(error)&&t.startsWith('fis_')){ S.sqlOk=false; return []; } console.warn('fiscal',t,error.message); return []; } return data||[]; };
+    S.sqlOk=false; S.loaded=false;
+    const keys={fis_param_simples:['anexo','faixa','vigencia_ini'],ecom_produtos:['codigo'],fis_vw_estoque_saldo:['produto_codigo'],fis_item_depara:['emitente_cnpj','cprod']};
+    const q=(t,sel,mod)=>selectaLerTudo(t,sel,mod,keys[t]||['id']);
     const [tab,vendas,outros,produtos,saldos,docs,itens,forn,movs,depara,fech,despOp,anuncios]=await Promise.all([
       q('fis_param_simples','*',b=>b.eq('anexo','I').order('faixa')),
       q('ecom_vendas','id,ml_pedido_id,produto,produto_codigo,quantidade,receita_bruta,status,data_solicitacao,canal,ocorrencia,imposto_valor,custo_unitario,custo_total,uf'),
       q('fis_receita_outros','*',b=>b.is('anulado_em',null).order('competencia')),
       q('ecom_produtos','codigo,produto,custo,estoque_atual,ativo'),
       q('fis_vw_estoque_saldo','*'),
-      q('fis_documento','*',b=>b.is('anulado_em',null).order('data_emissao',{ascending:false}).limit(2000)),
+      q('fis_documento','*',b=>b.is('anulado_em',null).order('data_emissao',{ascending:false})),
       q('fis_documento_item','*'),
       q('fis_fornecedor','*',b=>b.order('razao')),
-      q('fis_estoque_mov','*',b=>b.is('anulado_em',null).order('criado_em',{ascending:false}).limit(3000)),
+      q('fis_estoque_mov','*',b=>b.is('anulado_em',null).order('criado_em',{ascending:false})),
       q('fis_item_depara','*'),
       q('fis_fechamento','*',b=>b.order('competencia')),
       q('ecom_despesa_op','*',b=>b.is('anulado_em',null)),
-      q('ecom_anuncios','anuncio_mlb,produto_codigo,status_ml'),
+      q('ecom_anuncios','id,anuncio_mlb,produto_codigo,status_ml'),
     ]);
     S.tab=(tab&&tab.length)?tab.map(r=>({faixa:+r.faixa,limite_sup:+r.limite_sup,aliq_nominal:+r.aliq_nominal,deducao:+r.deducao})):TAB_FALLBACK;
-    Object.assign(S,{vendas,outros,produtos,saldos,docs,itens,forn,movs,depara,fech,despOp,anuncios}); S.loaded=true;
+    Object.assign(S,{vendas,outros,produtos,saldos,docs,itens,forn,movs,depara,fech,despOp,anuncios}); S.loaded=true; S.sqlOk=true;
     $f('fis-sql-warn').style.display=S.sqlOk?'none':'block';
   }
 
@@ -10674,6 +10670,7 @@ window.fiscal = (function(){
 
   function csv(rows,cols){ const e=v=>{ v=v==null?'':String(v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }; return cols.join(';')+'\n'+rows.map(r=>cols.map(k=>e(r[k])).join(';')).join('\n'); }
   async function gerarPacote(){
+    if(!S.loaded||!S.sqlOk) return toast('Base fiscal incompleta; recarregue antes de exportar.',true);
     if(!window.JSZip) return toast('JSZip não carregou (CDN). Recarregue a página.',true);
     const c=$f('fis-fech-comp').value; const x=calcFech(c); const zip=new JSZip(); const base=`selecta_fiscal_${c.slice(0,7)}`;
     const vs=S.vendas.filter(v=>comp(v.data_solicitacao||'')===c).map(v=>({...v,nf_chave:S.docs.find(d=>d.venda_id===v.id&&d.tipo==='nfe_saida')?.chave||''}));
@@ -10701,10 +10698,21 @@ window.fiscal = (function(){
     const inp=$f('fis-file'); inp.addEventListener('change',()=>{ onFiles([...inp.files]); inp.value=''; });
     const dz=$f('fis-drop'); ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over');})); ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over');})); dz.addEventListener('drop',e=>onFiles([...e.dataTransfer.files].filter(f=>/\.xml$/i.test(f.name))));
   }
-  function showPane(p){ S.pane=p; document.querySelectorAll('#fis-nav .fis-pane-btn').forEach(b=>b.classList.toggle('active',b.dataset.fpane===p)); document.querySelectorAll('#tab-fiscal .fis-pane').forEach(x=>x.classList.toggle('active',x.id==='fis-pane-'+p)); renderAll(); }
+  function showPane(p){ S.pane=p; if(!S.loaded) return; document.querySelectorAll('#fis-nav .fis-pane-btn').forEach(b=>b.classList.toggle('active',b.dataset.fpane===p)); document.querySelectorAll('#tab-fiscal .fis-pane').forEach(x=>x.classList.toggle('active',x.id==='fis-pane-'+p)); renderAll(); }
   function renderAll(){ if(!S.loaded) return; try{ renderCron(); renderDocs(); renderEstoque(); renderFech(); }catch(e){ console.error('fiscal render',e); toast('Erro ao renderizar: '+e.message,true); } }
-  async function reload(){ await loadBase(); renderAll(); }
-  async function onEnter(){ bind(); if(!S.loaded) await loadBase(); showPane(S.pane); }
+  let cargaFiscal=null;
+  async function reload(){
+    if(cargaFiscal) return cargaFiscal;
+    cargaFiscal=(async()=>{
+      const aviso=$f('fis-sql-warn');
+      document.querySelectorAll('#tab-fiscal .fis-pane').forEach(x=>x.classList.remove('active'));
+      aviso.style.display='block'; aviso.textContent='Conferindo a integridade das consultas fiscais...';
+      try{ await loadBase(); showPane(S.pane); }
+      catch(e){ S.loaded=false; S.sqlOk=false; aviso.style.display='block'; aviso.textContent='Base fiscal indisponivel: '+(e.message||e)+'. Nenhum resultado parcial sera exibido. Clique em Recarregar.'; }
+    })();
+    try{await cargaFiscal;}finally{cargaFiscal=null;}
+  }
+  async function onEnter(){ bind(); await reload(); }
 
   return {onEnter,reload,renderCron,renderDocs,renderFech,lancarReceita,anularReceita,deparaDoc,vincularVenda,fornSit,baixarXml,anularDoc,registrarManual,abrirSaldos,ajusteManual,anularMov,fechar,reabrir,salvarDasReal,marcarEnviado,gerarPacote,_S:S};
 })();
@@ -10776,7 +10784,7 @@ const shopeeTab={
       const [tx,an,vd]=await Promise.all([
         sb.from('ecom_shopee_taxas').select('*').order('faixa_min'),
         sb.from('ecom_shopee_anuncios').select('*').order('criado_em'),
-        sb.from('ecom_shopee_vendas').select('*').order('data_solicitacao',{ascending:false})
+        selectaPaginar('ecom_shopee_vendas','*',q=>q.order('data_solicitacao',{ascending:false}))
       ]);
       if(tx.error||an.error||vd.error) throw (tx.error||an.error||vd.error);
       this.taxas=tx.data||[]; this.anuncios=(an.data||[]).filter(a=>a.ativo!==false); this.encerrados=(an.data||[]).filter(a=>a.ativo===false); this.vendas=vd.data||[];
@@ -11208,8 +11216,8 @@ const shopeeTab={
       this.prodVd=null; await this.reloadVendas();
     }catch(e){ msg.className='hintline err'; msg.textContent=e.message||String(e); }
   },
-  async reloadVendas(){ const {data,error}=await sb.from('ecom_shopee_vendas').select('*').order('data_solicitacao',{ascending:false});
-    if(!error){ this.vendas=data||[]; this.renderAEnviar(); this.renderImpInfo(); this.renderVendas(); this.renderRelatorios(); this.renderHist(); this.renderAnalise(); } },
+  async reloadVendas(){ const {data,error}=await selectaPaginar('ecom_shopee_vendas','*',q=>q.order('data_solicitacao',{ascending:false}));
+    if(error){ this.toast('Falha ao atualizar vendas Shopee: '+(error.message||error),true); return; } this.vendas=data||[]; this.renderAEnviar(); this.renderImpInfo(); this.renderVendas(); this.renderRelatorios(); this.renderHist(); this.renderAnalise(); },
   setStatus(id,st){ return this._guard(null,()=>this._setStatus(id,st)); }, // BUILD 2026-09-15-N
   async _setStatus(id,st){ const lbl={enviado:'ENVIADO',entregue:'ENTREGUE',cancelado:'CANCELADO',devolvido:'DEVOLVIDO'};
     if((st==='cancelado'||st==='devolvido')&&!confirm('Marcar este item como '+lbl[st]+'?')) return;
@@ -11409,7 +11417,7 @@ const shopeeTab={
         if(p){ l.produto=p.produto||l.produto; if(p.custo!=null){ l.custo_unitario=Number(p.custo); l.custo_total=this._r2(Number(p.custo)*l.quantidade); } }
         if(!p||p.custo==null){ l.custo_unitario=null; l.custo_total=null; if(l.status!=='cancelado') semCat.add(l.produto_codigo||'(sem SKU) '+String(l.produto||'').slice(0,40)); } });
       // banco atual (fresco) para o diff
-      const vr=await sb.from('ecom_shopee_vendas').select('*'); if(vr.error) throw vr.error; const atuais=vr.data||[];
+      const vr=await selectaPaginar('ecom_shopee_vendas','*'); if(vr.error) throw vr.error; const atuais=vr.data||[];
       const porChave={}; atuais.forEach(v=>{ if(v.chave_import) porChave[v.chave_import]=v; });
       const novos=[], upd=[]; let iguais=0;
       m.linhas.forEach(l=>{ let e=porChave[l.chave_import];
@@ -11872,13 +11880,7 @@ const finMacro={
   shift(d){const [y,mm]=this.mes.split('-').map(Number);const x=new Date(y,mm-1+d,1);this.mes=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');this.load();},
   async vendasShopee(){
     // Sempre atualiza o extrato gerencial Shopee, sem cache permanente obsoleto.
-    const all=[];
-    for(let off=0;off<20000;off+=800){
-      const r=await sb.from('ecom_shopee_vendas').select('id,data_solicitacao,status,receita_bruta,comissao_valor,frete_diferenca,custo_total,liberado_carteira').order('id',{ascending:true}).range(off,off+799);
-      if(r.error)throw r.error;
-      all.push(...(r.data||[]));if((r.data||[]).length<800)break;
-      if(off+800>=20000)throw new Error('Shopee: limite de paginacao ultrapassado');
-    }
+    const all=await selectaLerTudo('ecom_shopee_vendas','id,data_solicitacao,status,receita_bruta,comissao_valor,frete_diferenca,custo_total,liberado_carteira');
     this._shp=all;return all;
   },
   async load(){
@@ -12088,7 +12090,7 @@ const finOps={
       if(ac){ venc=this._g('fop-venc').value||null; } else { const b=await sb.rpc('ecom_fn_inv_vencimento',{aporte:data}); if(!b.error) venc=b.data; }
       // ML postado no dia (dia de Brasilia) + outras operacoes do mesmo dia
       const ini=data+'T00:00:00-03:00', fimD=new Date(new Date(data+'T12:00:00Z').getTime()+86400000).toISOString().slice(0,10)+'T00:00:00-03:00';
-      let post=null,nPost=0; try{ const r=await sb.from('ecom_vendas').select('custo_total,status,canal').gte('data_embarque',ini).lt('data_embarque',fimD);
+      let post=null,nPost=0; try{ const r=await selectaPaginar('ecom_vendas','id,custo_total,status,canal',q=>q.gte('data_embarque',ini).lt('data_embarque',fimD));
         if(!r.error){ const rows=(r.data||[]).filter(v=>v.status!=='cancelado'&&(!v.canal||/^(mercado_livre|ml)$/i.test(v.canal))); nPost=rows.length; post=rows.reduce((s,v)=>s+(+v.custo_total||0),0); } }catch(e){}
       let fila=null,semFila=0; if(data===this.hoje()){ try{ const r=await sb.from('ecom_vw_compras_dia').select('custo_compra_total,pedidos_sem_custo'); if(!r.error){ fila=(r.data||[]).reduce((s,x)=>s+(+x.custo_compra_total||0),0); semFila=(r.data||[]).reduce((s,x)=>s+(+x.pedidos_sem_custo||0),0); } }catch(e){} }
       let outras=0; try{ const r=await sb.from('ecom_inv_operacao').select('valor_aporte').eq('data_aporte',data).neq('status','anulada'); if(!r.error) outras=(r.data||[]).reduce((s,x)=>s+(+x.valor_aporte||0),0); }catch(e){}
