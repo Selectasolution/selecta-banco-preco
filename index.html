@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-AF-BTN03 | destaque automático de Promoção/Afiliados quando ativos/preenchidos; visual reforçado; preserva simuladores e gravação. -->
 <!-- BUILD 2026-12-05-AF-UI02 | ML Editor: botoes independentes Promoção/Afiliados revelam apenas suas respectivas linhas; afiliados sem percentual predefinido, base sempre promo vigente ou preco normal; titulo Margem Líquida, sem rodape; mantem simulacao isolada, margem e historico. ZERO SQL/Edge. -->
 <!-- BUILD 2026-12-05-AF-SIM01 | ML: simulacao isolada afiliados+promocao sem persistir/ativar campanha, piso gerencial 10% sobre resultado afiliado; Catálogo: disponibilidade do fornecedor conferida em ledger aditivo, independente do estoque fiscal, alerta 5 dias; zero mudanca em vendas, MP real, impostos, sync ou tabelas de negocio. SQL fornecedor consultado em arquivo separado. -->
 <!-- BUILD 2026-12-05-ALVO-BARRA01 | ML/Shopee: popover Custo USD, acoes Editar em uma linha (Salvar/Cancelar/Pausar ou Reativar/Encerrar historico); mantem gate, avisos e detalhes na faixa auxiliar. Zero SQL/Edge/formulas. -->
@@ -7105,7 +7106,7 @@ const ecomAlvo={
       +'<div class="alm-row"><div class="efield"><label>Preço</label><input class="vinput mono" data-ef="preco" type="number" step="0.01" value="'+v(an.preco)+'"></div>'
       +'<div class="efield"><label>Tipo *</label><select class="vinput" data-ef="tipo"><option value="classico"'+(an.tipo_anuncio!=='premium'?' selected':'')+'>Clássico</option><option value="premium"'+(an.tipo_anuncio==='premium'?' selected':'')+'>Premium</option></select></div>'
       +'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" data-mgc><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div></div>'
-      +'<div class="sel-camp-tabs"><button type="button" data-sel-camp="promo" class="sel-camp-tab'+(an.preco_promocao!=null?' on':'')+'">Promoção</button><button type="button" data-sel-camp="afiliados" class="sel-camp-tab">Afiliados</button></div>'
+      +'<div class="sel-camp-tabs"><button type="button" data-sel-camp="promo" class="sel-camp-tab'+((an.preco_promocao!=null && !isNaN(+an.preco_promocao) && +an.preco_promocao>0)?' on':'')+'">Promoção</button><button type="button" data-sel-camp="afiliados" class="sel-camp-tab">Afiliados</button></div>'
       +'<div data-sel-pane="promo" style="display:'+(an.preco_promocao!=null?'':'none')+'">'
       +'<div class="alm-row"><div class="efield"><label>Preço promocional</label><input class="vinput mono" data-ef="promo" type="number" step="0.01" value="'+v(an.preco_promocao==null?'':an.preco_promocao)+'" placeholder="vazio = sem promoção"></div>'
       +'<div class="efield"><label>Tipo</label><div class="vinput" data-tipop-view style="color:var(--emuted);display:flex;align-items:center;font-size:12px">'+((an.tipo_anuncio==='premium')?'Premium':'Clássico')+'</div></div>' /* BUILD 2026-08-26-K: rotulo neutro (Igor 27/08) */
@@ -7215,6 +7216,19 @@ const ecomAlvo={
   _simAvalGate(id){
     const box=document.querySelector('[data-aleditbox="'+id+'"]'); if(!box) return null;
     const get=f=>{ const el=box.querySelector('[data-ef="'+f+'"]'); return el?el.value:''; };
+    if(!box.dataset.selCampInit){
+      const btnPromo0=box.querySelector('[data-sel-camp="promo"]');
+      const panePromo0=box.querySelector('[data-sel-pane="promo"]');
+      const btnAf0=box.querySelector('[data-sel-camp="afiliados"]');
+      const paneAf0=box.querySelector('[data-sel-pane="afiliados"]');
+      const promoSeed=String(get('promo')||'').trim();
+      const afSeed=String(get('afpct')||'').trim();
+      if(btnPromo0 && promoSeed!=='' && !btnPromo0.classList.contains('on')) btnPromo0.classList.add('on');
+      if(panePromo0 && btnPromo0 && btnPromo0.classList.contains('on')) panePromo0.style.display='';
+      if(btnAf0 && afSeed!=='' && !btnAf0.classList.contains('on')) btnAf0.classList.add('on');
+      if(paneAf0 && btnAf0 && btnAf0.classList.contains('on')) paneAf0.style.display='';
+      box.dataset.selCampInit='1';
+    }
     const cod=get('cod').trim().toUpperCase(); const preco=parseFloat(get('preco')); const tipo=get('tipo');
     const prod=(typeof ecom!=='undefined' && ecom.itens)?ecom.itens.find(p=>String(p.codigo).toUpperCase()===cod):null;
     if(!prod) return {status:'warn',reason:'produto não encontrado no catálogo — não é possível avaliar piso',prod:null,preco,tipo};
@@ -12419,9 +12433,9 @@ const finOps={
 <style id="selecta-af-sim-style">
 #tab-ecommerce .sel-camp-tabs{display:flex;align-items:center;gap:7px;margin:8px 0 6px;flex-wrap:wrap}
 #tab-ecommerce .sel-camp-tab{border:1px solid #31435a;border-radius:6px;background:#111b2d;color:#91a4be;padding:6px 13px;cursor:pointer;font-size:12px;font-weight:700}
-#tab-ecommerce .sel-camp-tab.on{border-color:#10b981;background:#063f35;color:#5ee9b5}
-#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on{border-color:#38bdf8;background:#092f48;color:#7dd3fc}
-#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on.danger{border-color:#f87171;background:#3c1721;color:#fda4af}
+#tab-ecommerce .sel-camp-tab.on{border-color:#10b981;background:#063f35;color:#5ee9b5;box-shadow:inset 0 0 0 1px rgba(94,233,181,.16),0 0 0 1px rgba(16,185,129,.14)}
+#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on{border-color:#38bdf8;background:#092f48;color:#7dd3fc;box-shadow:inset 0 0 0 1px rgba(125,211,252,.14),0 0 0 1px rgba(56,189,248,.14)}
+#tab-ecommerce .sel-camp-tab[data-sel-camp="afiliados"].on.danger{border-color:#f87171;background:#3c1721;color:#fda4af;box-shadow:inset 0 0 0 1px rgba(253,164,175,.12),0 0 0 1px rgba(248,113,113,.14)}
 #tab-ecommerce .sel-af-base{color:var(--emuted2);font-size:10px;font-weight:400;margin-left:4px;white-space:nowrap}
 #tab-ecommerce .sel-af-body{border-top:1px solid rgba(56,189,248,.25);padding-top:8px}
 #tab-ecommerce .sel-af-fee{display:flex;align-items:center;color:#7dd3fc;font-family:var(--emono)}
