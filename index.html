@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-06-CAT-SIM02 | Corrige inicializacao do Simulador Produto: categorias imediatas (cadastro + comissoes SQL), consultas independentes, recarga manual, numeros pt-BR, erros visiveis, sem gravacao nem alteracao dos motores. -->
 <!-- BUILD 2026-12-06-CAT-SIM01 | Catalogo: filtro de Marca por valores reais cadastrados, combinado com Codigo/Categoria; Simulador Produto isolado sem gravacao, reutiliza motores ML/Shopee, PTAX atual, comissao banco por categoria, tabela de frete, provisoes e piso 10%. Sem SQL/Edge ou alteracao historica. -->
 <!-- BUILD 2026-12-05-ARQ01 | ML/Shopee: Controle de anúncios mostra só ativos/pausados; encerrados continuam intactos nas tabelas, alterações e vendas; export operacional ML segue ativos; sem SQL/Edge/fórmulas. -->
 <!-- BUILD 2026-12-05-FIN-UX01 | Financeiro > Despesas: titulo Lancamentos, retirada de textos informativos e resumo repetitivo, avisos de excecao preservados. Zero alteracao de dados, calculos, SQL/Edge. -->
@@ -1069,13 +1070,13 @@
           <div class="efield"><label>Plataforma</label><select class="ainput" id="sp-canal"><option value="ml">Mercado Livre</option><option value="shopee">Shopee</option></select></div>
           <div class="efield"><label>Categoria *</label><select class="ainput" id="sp-categoria" style="min-width:180px;max-width:270px"><option value="">— escolher —</option></select></div>
           <div class="efield" id="sp-tipo-wrap"><label>Tipo de anúncio</label><select class="ainput" id="sp-tipo"><option value="classico">Clássico</option><option value="premium">Premium</option></select></div>
-          <div class="efield"><label>Custo (US$) *</label><input class="ainput mono" id="sp-custo" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex.: 40.00"></div>
-          <div class="efield"><label>Preço venda (R$) *</label><input class="ainput mono" id="sp-preco" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex.: 399.00"></div>
-          <div class="efield"><label>Peso envio (g) *</label><input class="ainput mono" id="sp-peso" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 850"></div>
+          <div class="efield"><label>Custo (US$) *</label><input class="ainput mono" id="sp-custo" type="text" inputmode="decimal" placeholder="Ex.: 40.00"></div>
+          <div class="efield"><label>Preço venda (R$) *</label><input class="ainput mono" id="sp-preco" type="text" inputmode="decimal" placeholder="Ex.: 399.00"></div>
+          <div class="efield"><label>Peso envio (g) *</label><input class="ainput mono" id="sp-peso" type="text" inputmode="numeric" placeholder="Ex.: 850"></div>
           <div class="efield" id="sp-camp-wrap" style="display:none"><label>Campanha destaque</label><label class="sp-check"><input type="checkbox" id="sp-camp"> Aplicar +2,5 p.p. na tarifa Shopee</label></div>
         </div>
         <div class="sp-summary" id="sp-summary" aria-live="polite"><span class="sp-muted">Preencha categoria, custo, preço e peso para simular.</span></div>
-        <div class="sp-actions"><button class="cancelbtn" id="sp-limpar" type="button">Limpar simulação</button><span id="sp-ptax" class="note"></span></div>
+        <div class="sp-actions"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cancelbtn" id="sp-limpar" type="button">Limpar simulação</button><button class="cancelbtn" id="sp-atualizar" type="button">Atualizar tabelas</button></div><span id="sp-ptax" class="note"></span></div><div id="sp-status" class="note" aria-live="polite" style="margin-top:8px"></div>
       </div>
     </div>
 </section>
@@ -8682,111 +8683,166 @@ const catalogoPC = {
 
 /* BUILD 2026-12-06-CAT-SIM01 · Simulador Produto: exclusivamente estudo, sem escrita no banco */
 const simuladorProduto = {
-  _b:false,_carregando:null,_erro:'',_taxasShopee:[],
+  _b:false,_carregando:null,_erro:'',_avisos:[],_taxasShopee:[],
   g(id){return document.getElementById(id);},
   fmt(n){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});},
   esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));},
+  // Aceita tanto 399.90 quanto 399,90 / 1.299,90 e peso 1.200 g. Nunca converte entrada invalida em zero.
+  numero(v){
+    let s=String(v==null?'':v).trim().replace(/\s|R\$|US\$/gi,'');
+    if(!s || !/^[+]?\d[\d.,]*$/.test(s)) return NaN;
+    if(s.indexOf(',')!==-1){
+      if(!/^\+?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(s)) return NaN;
+      s=s.replace(/\./g,'').replace(',','.');
+    } else if(/^\+?\d{1,3}(?:\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
+    else if(!/^\+?\d+(?:\.\d+)?$/.test(s)) return NaN;
+    const n=Number(s); return Number.isFinite(n)?n:NaN;
+  },
   bind(){
-    if(this._b) return; this._b=true;
+    if(this._b) return;
     ['sp-canal','sp-categoria','sp-tipo','sp-custo','sp-preco','sp-peso','sp-camp'].forEach(id=>{
       const el=this.g(id); if(!el) return;
-      el.addEventListener(el.tagName==='SELECT' || el.type==='checkbox'?'change':'input',()=>{
-        if(id==='sp-canal') this.atualizarCanal(); this.calcular();
-      });
+      const eventName=(el.tagName==='SELECT'||el.type==='checkbox')?'change':'input';
+      el.addEventListener(eventName,()=>{if(id==='sp-canal') this.atualizarCanal();this.calcular();});
     });
-    this.g('sp-limpar').addEventListener('click',()=>{
-      ['sp-categoria','sp-custo','sp-preco','sp-peso'].forEach(id=>this.g(id).value='');
-      this.g('sp-canal').value='ml'; this.g('sp-tipo').value='classico'; this.g('sp-camp').checked=false;
-      this.atualizarCanal(); this.calcular();
+    const limpar=this.g('sp-limpar');
+    if(limpar) limpar.addEventListener('click',()=>{
+      ['sp-categoria','sp-custo','sp-preco','sp-peso'].forEach(id=>{const el=this.g(id);if(el)el.value='';});
+      this.g('sp-canal').value='ml';this.g('sp-tipo').value='classico';this.g('sp-camp').checked=false;
+      this.atualizarCanal();this.calcular();
     });
+    const atualizar=this.g('sp-atualizar');
+    if(atualizar) atualizar.addEventListener('click',()=>this.atualizarTabelas());
+    this._b=true;
   },
   atualizarCanal(){
     const sh=this.g('sp-canal').value==='shopee';
     this.g('sp-tipo-wrap').style.display=sh?'none':'';
     this.g('sp-camp-wrap').style.display=sh?'':'none';
   },
+  // A lista aparece IMEDIATAMENTE usando o seletor existente do cadastro,
+  // e e enriquecida com as categorias auditadas da tabela do banco quando elas chegam.
   montarCategorias(){
-    const el=this.g('sp-categoria'), atual=el.value;
-    const cats=(ecom.comList||[]).slice().sort((a,b)=>String(a.nome||a.sigla).localeCompare(String(b.nome||b.sigla),'pt-BR'));
-    el.replaceChildren(); const n=document.createElement('option'); n.value=''; n.textContent='— escolher —'; el.appendChild(n);
-    cats.forEach(cat=>{ const o=document.createElement('option'); o.value=cat.sigla; o.textContent=cat.nome||cat.sigla; el.appendChild(o); });
-    el.value=cats.some(x=>x.sigla===atual)?atual:'';
+    const el=this.g('sp-categoria');if(!el) return;
+    const atual=el.value, fontes=new Map();
+    const cadastro=this.g('ecom-f-categoria');
+    if(cadastro) Array.from(cadastro.options).forEach(o=>{
+      if(o.value) fontes.set(String(o.value),String(o.textContent||o.value));
+    });
+    (ecom.comList||[]).forEach(x=>{
+      if(x&&x.sigla) fontes.set(String(x.sigla),String(x.nome||x.sigla));
+    });
+    const cats=Array.from(fontes).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+    el.replaceChildren();
+    const first=document.createElement('option');first.value='';first.textContent='— escolher —';el.appendChild(first);
+    cats.forEach(([sigla,nome])=>{const o=document.createElement('option');o.value=sigla;o.textContent=nome;el.appendChild(o);});
+    el.value=fontes.has(atual)?atual:'';
   },
-  async onEnter(){
-    this.bind(); this.atualizarCanal();
-    const out=this.g('sp-summary'); out.textContent='Consultando PTAX, comissões e tabelas oficiais do APP…';
+  situacao(msg,erro=false){
+    const el=this.g('sp-status');if(!el)return;
+    el.textContent=msg;
+    el.style.color=erro?'var(--ered)':(this._avisos.length?'var(--eamber)':'var(--emuted2)');
+  },
+  onEnter(){
+    this.bind();this.atualizarCanal();this.montarCategorias();
+    this.calcular();
+    if(!this._carregando) return this.atualizarTabelas();
+    return this._carregando;
+  },
+  atualizarTabelas(){
     if(this._carregando) return this._carregando;
+    const btn=this.g('sp-atualizar');if(btn){btn.disabled=true;btn.textContent='Consultando…';}
+    this.situacao('Atualizando PTAX, comissões, frete e tarifas dos canais…');
+    // Leitura independente: falha de PTAX ou Shopee nao pode impedir a lista de categorias de aparecer.
     this._carregando=(async()=>{
-      this._erro='';
+      const avisos=[];
       try{
-        await selectaUSD.atualizar(true);
-        // Mesmas fontes de dados dos simuladores oficiais; somente SELECT, nenhuma mutação.
-        await ecom.loadComissoes(); await ecom.loadFreteTbl();
-        if(!(ecom.comList||[]).length) throw Error('Tabela de comissões por categoria indisponível.');
+        const [pt,co,fr,sh]=await Promise.allSettled([
+          selectaUSD.atualizar(true),
+          ecom.loadComissoes(),
+          ecom.loadFreteTbl(),
+          sb.from('ecom_shopee_taxas').select('*').order('faixa_min')
+        ]);
+        if(pt.status==='rejected'||!selectaUSD.valido()) avisos.push('PTAX não disponível para cálculo');
+        if(co.status==='rejected'||!ecom.comList||!ecom.comList.length) avisos.push('Tabela de comissões indisponível');
+        if(fr.status==='rejected'||!ecom.freteTbl||!ecom.freteTbl.length) avisos.push('Tabela de frete indisponível');
+        if(sh.status==='fulfilled'&&!sh.value.error&&Array.isArray(sh.value.data)&&sh.value.data.length){
+          this._taxasShopee=sh.value.data;
+        }else{
+          this._taxasShopee=[];
+          avisos.push('Tarifas Shopee indisponíveis');
+        }
+        this._avisos=avisos;
+        this._erro=avisos.join(' · ');
         this.montarCategorias();
-        // Tabela Shopee opcional para quem está simulando Mercado Livre.
-        try{
-          const tx=await sb.from('ecom_shopee_taxas').select('*').order('faixa_min');
-          if(tx.error) throw tx.error;
-          this._taxasShopee=tx.data||[];
-          if(!this._taxasShopee.length) throw Error('Tabela de tarifas Shopee vazia.');
-        }catch(e){ this._taxasShopee=[]; this._erro='Tarifas Shopee indisponíveis: '+String(e.message||e); }
-      }catch(e){this._erro=String(e.message||e);}
-      finally{this._carregando=null; this.calcular();}
+      }catch(e){
+        this._erro='Falha inesperada ao carregar tabelas: '+String(e.message||e);
+        this._avisos=[this._erro];
+      }finally{
+        this._carregando=null;
+        if(btn){btn.disabled=false;btn.textContent='Atualizar tabelas';}
+        this.situacao(this._avisos.length?('Atenção: '+this._avisos.join(' · ')):('Dados carregados · '+selectaUSD.rotulo()),this._avisos.length>0);
+        this.calcular();
+      }
     })();
     return this._carregando;
   },
   calcular(){
-    const out=this.g('sp-summary'), ptax=this.g('sp-ptax'); if(!out) return;
+    const out=this.g('sp-summary'), ptax=this.g('sp-ptax');if(!out)return;
     if(ptax) ptax.textContent=selectaUSD.rotulo();
-    const canal=this.g('sp-canal').value, cat=this.g('sp-categoria').value,
-      custoRaw=this.g('sp-custo').value.trim(),precoRaw=this.g('sp-preco').value.trim(),pesoRaw=this.g('sp-peso').value.trim();
     const aviso=(msg,erro=false)=>{out.innerHTML='<span class="'+(erro?'sp-bad':'sp-muted')+'">'+this.esc(msg)+'</span>';};
-    if(!cat||!custoRaw||!precoRaw||!pesoRaw){aviso('Preencha categoria, custo, preço e peso para simular.');return;}
-    const custoUSD=Number(custoRaw),preco=Number(precoRaw),peso=Number(pesoRaw);
-    if(!(custoUSD>0&&preco>0&&peso>0)||!Number.isSafeInteger(peso)) {aviso('Informe custo e preço positivos e peso inteiro em gramas.',true);return;}
-    if(!selectaUSD.valido()){aviso('PTAX indisponível ou vencida: simulação bloqueada.',true);return;}
-    if(!(ecom.comMap&&ecom.comMap[cat])){aviso('Categoria sem comissão cadastrada. Confira a tabela no APP.',true);return;}
-    const prod={categoria:cat,custo_usd:custoUSD,peso_g:peso};
-    const custo=selectaUSD.custo(prod); if(!(custo>0)){aviso('Custo PTAX indisponível.',true);return;}
-    let margem,pct,comissao,frete=0,fixa=0,mp=0,imp=0,extra='',origem='';
-    if(canal==='ml'){
-      const tipo=this.g('sp-tipo').value, catCom=ecom.comMap[cat];
-      if((tipo==='premium'?catCom.p:catCom.c)==null){aviso('Comissão da categoria/tipo não cadastrada. Simulação bloqueada.',true);return;}
-      // Sem anúncio MLB não há tarifa fixa individual aferida abaixo de R$79.
-      if(preco<79){aviso('Preço inferior a R$ 79: tarifa fixa individual não aferida. Use o simulador do anúncio para esta faixa.',true);return;}
-      const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao,0,null);
-      if(!r.ok){aviso(r.reason||'Sem condição comercial válida para simular.',true);return;}
-      margem=r.margem; pct=r.margemPct*100; comissao=preco*r.comPct; frete=r.frete; fixa=r.comFixa; mp=r.antecipacaoMp;
-      imp=preco*ecom.impostoPrecificacaoPct()/100;
-      const outros=preco*ecom._n('ecom-outros')/100;
-      origem='Tabela por categoria · frete '+this.esc(r.freteOrig||'tabela')+' · reputação '+this.esc(ecom.reputacao);
-      extra='<span>Outros custos: R$ '+this.fmt(outros)+'</span><span>Antecipação MP (provisão): R$ '+this.fmt(mp)+'</span>';
-    } else {
-      // Motor Shopee usa faixa de preço, não a comissão da categoria ML.
-      const tabela=this._taxasShopee; // leitura mais recente deste simulador, sem usar cache antigo do canal
-      if(!tabela.length){aviso(this._erro||'Tabela Shopee não carregada.',true);return;}
-      // Contexto de consulta isolado: o motor é o mesmo, sem modificar o estado da Shopee.
-      const consulta=Object.create(shopeeTab); consulta.taxas=tabela;
-      {
+    try{
+      const canal=this.g('sp-canal').value,cat=this.g('sp-categoria').value,
+        custoRaw=this.g('sp-custo').value.trim(),precoRaw=this.g('sp-preco').value.trim(),pesoRaw=this.g('sp-peso').value.trim();
+      if(!cat||!custoRaw||!precoRaw||!pesoRaw){aviso('Preencha categoria, custo, preço e peso para simular.');return;}
+      const custoUSD=this.numero(custoRaw),preco=this.numero(precoRaw),peso=this.numero(pesoRaw);
+      if(!(custoUSD>0&&preco>0&&peso>0)||!Number.isSafeInteger(peso)){
+        aviso('Informe custo e preço positivos e peso inteiro em gramas. Aceita vírgula decimal.',true);return;
+      }
+      if(this._carregando){aviso('Atualizando PTAX e tabelas; o cálculo aparecerá automaticamente.');return;}
+      if(!selectaUSD.valido()){aviso('PTAX indisponível ou vencida: clique em Atualizar tabelas.',true);return;}
+      const prod={categoria:cat,custo_usd:custoUSD,peso_g:peso};
+      const custo=selectaUSD.custo(prod);if(!(custo>0)){aviso('Custo PTAX indisponível.',true);return;}
+      let margem,pct,comissao,frete=0,fixa=0,mp=0,imp=0,extra='',origem='';
+      if(canal==='ml'){
+        const row=ecom.comMap&&ecom.comMap[cat],tipo=this.g('sp-tipo').value;
+        if(!row||!Number.isFinite(tipo==='premium'?row.p:row.c)){
+          aviso('Comissão desta categoria não carregada. Clique em Atualizar tabelas.',true);return;
+        }
+        if(preco<79){aviso('Preço abaixo de R$ 79: tarifa fixa individual não aferida; simulação bloqueada.',true);return;}
+        if(!ecom.freteTbl||!ecom.freteTbl.length){aviso('Tabela de frete indisponível. Clique em Atualizar tabelas.',true);return;}
+        // Motor oficial do Mercado Livre. Sem anuncio: usa tabela de categoria/peso e não inventa afericao.
+        const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao||'verde',0,null);
+        if(!r||!r.ok){aviso((r&&r.reason)||'Sem condição comercial válida para simular.',true);return;}
+        margem=r.margem;pct=r.margemPct*100;comissao=preco*r.comPct;frete=r.frete;fixa=r.comFixa;mp=r.antecipacaoMp;
+        imp=preco*ecom.impostoPrecificacaoPct()/100;
+        const outros=preco*ecom._n('ecom-outros')/100;
+        origem='Tabela por categoria · frete '+this.esc(r.freteOrig||'tabela')+' · reputação '+this.esc(ecom.reputacao||'verde');
+        extra='<span>Outros custos: R$ '+this.fmt(outros)+'</span><span>Antecipação MP (provisão): R$ '+this.fmt(mp)+'</span>';
+      }else{
+        if(!this._taxasShopee.length){aviso('Tarifas Shopee não disponíveis. Clique em Atualizar tabelas.',true);return;}
+        const consulta=Object.create(shopeeTab);consulta.taxas=this._taxasShopee;
         const camp=!!this.g('sp-camp').checked;
         const r=shopeeTab.margemDe.call(consulta,preco,camp,custo);
-        if(!r){aviso('Preço sem faixa de tarifa cadastrada na Shopee. Não foi possível simular.',true);return;}
-        margem=Math.round((r.lucro+Number.EPSILON)*100)/100; pct=margem/preco*100;
-        comissao=preco*r.t.pct/100; fixa=r.t.fixa; imp=r.imposto;
+        if(!r){aviso('Preço sem faixa de tarifa cadastrada na Shopee.',true);return;}
+        margem=Math.round((r.lucro+Number.EPSILON)*100)/100;pct=margem/preco*100;
+        comissao=preco*r.t.pct/100;fixa=r.t.fixa;imp=r.imposto;
         origem='Tarifa Shopee por faixa'+(camp?' · destaque +2,5 p.p.':'')+' · frete diferencial não incluído';
         extra='<span>Frete adicional: não estimado (depende do pedido)</span><span>Antecipação MP: não se aplica à Shopee</span>';
       }
+      if(!Number.isFinite(pct)||!Number.isFinite(margem)){aviso('Dados insuficientes para simular a margem.',true);return;}
+      const liberado=pct>=10;
+      out.innerHTML='<div class="sp-main"><span class="sp-pct '+(liberado?'sp-good':'sp-bad')+'">'+this.fmt(pct)+'%</span>'
+        +'<span class="sp-value">Lucro estimado R$ '+this.fmt(margem)+'</span>'
+        +'<span class="'+(liberado?'sp-good':'sp-bad')+'">'+(liberado?'✓ LIBERADO':'✕ ABAIXO DE 10%')+'</span></div>'
+        +'<div class="sp-details"><span>Custo PTAX: R$ '+this.fmt(custo)+'</span><span>Comissão: R$ '+this.fmt(comissao)+'</span>'
+        +'<span>Tarifa fixa: R$ '+this.fmt(fixa)+'</span>'+(canal==='ml'?'<span>Frete estimado: R$ '+this.fmt(frete)+'</span>':'')
+        +'<span>Imposto provisionado: R$ '+this.fmt(imp)+'</span>'+extra+'</div>'
+        +'<div class="sp-note">'+origem+'. Projeção comercial: tarifas reais, frete por dimensões e estornos de campanha podem alterar o resultado. Nada é gravado.</div>';
+    }catch(e){
+      console.warn('Simulador Produto:',e);
+      aviso('Erro ao calcular: '+String(e.message||e)+' · Tente Atualizar tabelas.',true);
     }
-    if(!Number.isFinite(pct)||!Number.isFinite(margem)){aviso('Dados insuficientes para simular a margem.',true);return;}
-    const liberado=pct>=10;
-    out.innerHTML='<div class="sp-main"><span class="sp-pct '+(liberado?'sp-good':'sp-bad')+'">'+this.fmt(pct)+'%</span>'
-      +'<span class="sp-value">Lucro estimado R$ '+this.fmt(margem)+'</span>'
-      +'<span class="'+(liberado?'sp-good':'sp-bad')+'">'+(liberado?'✓ LIBERADO':'✕ ABAIXO DE 10%')+'</span></div>'
-      +'<div class="sp-details"><span>Custo PTAX: R$ '+this.fmt(custo)+'</span><span>Comissão: R$ '+this.fmt(comissao)+'</span>'
-      +'<span>Tarifa fixa: R$ '+this.fmt(fixa)+'</span>'+(canal==='ml'?'<span>Frete estimado: R$ '+this.fmt(frete)+'</span>':'')
-      +'<span>Imposto provisionado: R$ '+this.fmt(imp)+'</span>'+extra+'</div>'
-      +'<div class="sp-note">'+origem+'. Simulação comercial sem anúncio: tarifas reais, frete por dimensões e estornos de campanha podem alterar o resultado. Nada é gravado.</div>';
   }
 };
 
