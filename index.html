@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-06-CAT-SIM01 | Catalogo: filtro de Marca por valores reais cadastrados, combinado com Codigo/Categoria; Simulador Produto isolado sem gravacao, reutiliza motores ML/Shopee, PTAX atual, comissao banco por categoria, tabela de frete, provisoes e piso 10%. Sem SQL/Edge ou alteracao historica. -->
 <!-- BUILD 2026-12-05-ARQ01 | ML/Shopee: Controle de anúncios mostra só ativos/pausados; encerrados continuam intactos nas tabelas, alterações e vendas; export operacional ML segue ativos; sem SQL/Edge/fórmulas. -->
 <!-- BUILD 2026-12-05-FIN-UX01 | Financeiro > Despesas: titulo Lancamentos, retirada de textos informativos e resumo repetitivo, avisos de excecao preservados. Zero alteracao de dados, calculos, SQL/Edge. -->
 <!-- BUILD 2026-12-05-CORR08A-UI-C01 | Financeiro: modelo C aprovado, quatro sub-abas, DRE via RPC intacta, sem SQL/Edge; base ALVO-BUSCA04 09h15. -->
@@ -931,9 +932,28 @@
     #tab-catalogo #fn-list #fn-form{background:var(--epanel2);border:1px solid var(--eteal);border-radius:12px;padding:14px;margin:10px 0 14px}
     #tab-catalogo #fn-list .vli.fn-open{background:rgba(45,212,191,.06);border-radius:8px;padding-left:8px;padding-right:8px}
     
+
+/* BUILD 2026-12-06-CAT-SIM01 · estilos restritos ao Catálogo */
+#tab-catalogo #csec-simproduto .sp-fields{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:14px}
+#tab-catalogo #csec-simproduto .sp-fields .efield{min-width:130px;max-width:270px;flex:0 1 160px}
+#tab-catalogo #csec-simproduto .sp-fields .efield .ainput{width:100%;min-height:38px}
+#tab-catalogo #csec-simproduto .sp-fields #sp-camp-wrap{flex-basis:245px;max-width:270px}
+#tab-catalogo #csec-simproduto .sp-check{display:flex;align-items:center;gap:8px;min-height:38px;font-size:12px;color:var(--etxt)}
+#tab-catalogo #csec-simproduto .sp-summary{margin-top:18px;padding:17px;border:1px solid var(--eborder);border-radius:10px;background:var(--epanel2)}
+#tab-catalogo #csec-simproduto .sp-pct{font-size:26px;font-weight:760;font-variant-numeric:tabular-nums}
+#tab-catalogo #csec-simproduto .sp-value{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+#tab-catalogo #csec-simproduto .sp-main{display:flex;gap:12px 28px;align-items:baseline;flex-wrap:wrap}
+#tab-catalogo #csec-simproduto .sp-good{color:var(--eemerald)}
+#tab-catalogo #csec-simproduto .sp-bad{color:var(--ered)}
+#tab-catalogo #csec-simproduto .sp-muted{color:var(--emuted2);font-size:12px}
+#tab-catalogo #csec-simproduto .sp-details{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:14px;font-size:12px;color:var(--emuted2)}
+#tab-catalogo #csec-simproduto .sp-note{font-size:11px;color:var(--emuted2);margin-top:11px}
+#tab-catalogo #csec-simproduto .sp-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:12px}
+@media(max-width:640px){#tab-catalogo #csec-simproduto .sp-fields .efield{flex:1 1 42%;max-width:none}#tab-catalogo #csec-simproduto .sp-fields #sp-camp-wrap{flex:1 1 100%;max-width:none}}
     </style>
     <nav class="flex gap-1 mb-5 border-b border-gray-700" id="ctl-nav">
       <button class="ctl-sec-btn px-4 py-2 text-sm font-medium active" data-csec="consulta">Consulta Produto</button>
+      <button class="ctl-sec-btn px-4 py-2 text-sm font-medium" data-csec="simproduto">Simulador Produto</button>
       <button class="ctl-sec-btn px-4 py-2 text-sm font-medium" data-csec="simpc">Simulador PC</button>
     </nav>
     <div id="csec-consulta">
@@ -980,10 +1000,11 @@
     <div id="ecom-sub-simulador" class="ecom-subpanel">
 
     <div class="ecard">
-      <h3>Consultar <span style="color:var(--emuted2);font-weight:400;text-transform:none;letter-spacing:0">— por código ou categoria</span></h3>
+      <h3>Consultar</h3>
       <div class="efiltrow">
         <div class="efield"><label>Código</label><input class="ainput mono" id="ecom-flt-cod" style="width:160px;text-transform:uppercase" placeholder="ex.: SSD-0001"></div>
         <div class="efield"><label>Categoria</label><select class="ainput" id="ecom-flt-cat" style="width:190px"><option value="">Todas as categorias</option></select></div>
+        <div class="efield"><label>Marca</label><select class="ainput" id="ecom-flt-marca" style="width:190px"><option value="">Todas as marcas</option></select></div>
         <button class="cancelbtn" id="ecom-flt-clear">Limpar filtros</button>
         <span class="note" id="ecom-flt-count" style="margin:0 0 7px"></span>
       </div>
@@ -1038,6 +1059,24 @@
     </div>
 
     </div><!-- /ecom-sub-simulador -->
+    </div><!-- /csec-consulta -->
+
+    <!-- BUILD CAT-SIM01: estudo comercial isolado, não cadastra produto, anuncio ou venda -->
+    <div id="csec-simproduto" style="display:none">
+      <div class="ecard" style="border-color:var(--eteal)">
+        <h3>Simulador Produto</h3>
+        <div class="sp-fields">
+          <div class="efield"><label>Plataforma</label><select class="ainput" id="sp-canal"><option value="ml">Mercado Livre</option><option value="shopee">Shopee</option></select></div>
+          <div class="efield"><label>Categoria *</label><select class="ainput" id="sp-categoria" style="min-width:180px;max-width:270px"><option value="">— escolher —</option></select></div>
+          <div class="efield" id="sp-tipo-wrap"><label>Tipo de anúncio</label><select class="ainput" id="sp-tipo"><option value="classico">Clássico</option><option value="premium">Premium</option></select></div>
+          <div class="efield"><label>Custo (US$) *</label><input class="ainput mono" id="sp-custo" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex.: 40.00"></div>
+          <div class="efield"><label>Preço venda (R$) *</label><input class="ainput mono" id="sp-preco" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Ex.: 399.00"></div>
+          <div class="efield"><label>Peso envio (g) *</label><input class="ainput mono" id="sp-peso" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 850"></div>
+          <div class="efield" id="sp-camp-wrap" style="display:none"><label>Campanha destaque</label><label class="sp-check"><input type="checkbox" id="sp-camp"> Aplicar +2,5 p.p. na tarifa Shopee</label></div>
+        </div>
+        <div class="sp-summary" id="sp-summary" aria-live="polite"><span class="sp-muted">Preencha categoria, custo, preço e peso para simular.</span></div>
+        <div class="sp-actions"><button class="cancelbtn" id="sp-limpar" type="button">Limpar simulação</button><span id="sp-ptax" class="note"></span></div>
+      </div>
     </div>
 </section>
 
@@ -4391,7 +4430,7 @@ const ecom = {
     [9000,11000,'9–11 kg']
   ],
   itens: [], freteTbl: [], comMap: {}, loaded:false, wired:false,
-  reputacao:'verde', modalidade:'flex', editId:null, fCod:'', fCat:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
+  reputacao:'verde', modalidade:'flex', editId:null, fCod:'', fCat:'', fMarca:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
 
   _g(id){ return document.getElementById(id); },
   _n(id){ const v=parseFloat(this._g(id).value); return isNaN(v)?0:v; },
@@ -4479,7 +4518,7 @@ const ecom = {
   },
 
   // BUILD 2026-10-16-A: calc/breakeven/veredito/itemVer/freteDe APAGADOS — o Catalogo nao calcula margem; motor unico do ML = ecomAlvo._simMargem (preco praticado do anuncio)
-  isVis(it){ if(this.fCod && String(it.codigo||'').toUpperCase().indexOf(this.fCod)<0) return false; if(this.fCat && it.categoria!==this.fCat) return false; if(this.fCustoPendente&&!this.revisaoVencida(it)&&!this.fornecedorVencido(it.codigo)) return false; return true; }, // BUILD 2026-11-11-A
+  isVis(it){ if(this.fCod && String(it.codigo||'').toUpperCase().indexOf(this.fCod)<0) return false; if(this.fCat && it.categoria!==this.fCat) return false; if(this.fMarca && String(it.marca||'').trim().toLocaleLowerCase('pt-BR')!==this.fMarca) return false; if(this.fCustoPendente&&!this.revisaoVencida(it)&&!this.fornecedorVencido(it.codigo)) return false; return true; }, // BUILD 2026-11-11-A
 
   usdPreview(){ const out=this._g('ecom-f-convertido'), usd=Number(this._g('ecom-f-custo').value);
     if(!out) return;
@@ -4552,8 +4591,9 @@ const ecom = {
     ['ecom-com-classico','ecom-com-premium','ecom-imp','ecom-outros','ecom-colchao'].forEach(id=>{ const el=g(id); if(el) el.addEventListener('input',()=>{ this.render(); }); }); // BUILD 2026-10-16-A: sem simulacao no Catalogo
     g('ecom-flt-cod').addEventListener('input',e=>{ this.fCod=e.target.value.trim().toUpperCase(); this.render(); }); // BUILD 2026-08-08-F
     g('ecom-flt-cat').addEventListener('change',e=>{ this.fCat=e.target.value; this.render(); });
+    g('ecom-flt-marca').addEventListener('change',e=>{ this.fMarca=e.target.value; this.render(); });
     g('ecom-flt-custo').addEventListener('change',e=>{ this.fCustoPendente=e.target.checked; this.render(); });
-    g('ecom-flt-clear').addEventListener('click',()=>{ this.fCod=''; this.fCat=''; this.fCustoPendente=false; g('ecom-flt-cod').value=''; g('ecom-flt-cat').value=''; g('ecom-flt-custo').checked=false; this.render(); });
+    g('ecom-flt-clear').addEventListener('click',()=>{ this.fCod=''; this.fCat=''; this.fMarca=''; this.fCustoPendente=false; g('ecom-flt-cod').value=''; g('ecom-flt-cat').value=''; g('ecom-flt-marca').value=''; g('ecom-flt-custo').checked=false; this.render(); });
     g('ecom-add').addEventListener('click',()=>this.save());
     { const bg=g('ecom-add-gerar'); if(bg) bg.addEventListener('click',()=>{ this.gerarAposSalvar=true; this.save(); }); }
     g('ecom-cancel').addEventListener('click',()=>this.cancelEdit());
@@ -4599,8 +4639,16 @@ const ecom = {
     let o='<option value="">Todas as categorias</option>';
     Object.keys(cats).sort((a,b)=>(labels[a]||a).localeCompare(labels[b]||b)).forEach(c=>{ o+=`<option value="${c}">${labels[c]||c} (${cats[c]})</option>`; });
     sel.innerHTML=o; sel.value=[].some.call(sel.options,x=>x.value===cur)?cur:''; this.fCat=sel.value; }, // BUILD 2026-08-08-F
+  populateMarcaFilter(){
+    const sel=this._g('ecom-flt-marca'); if(!sel) return;
+    const cur=this.fMarca, marcas=new Map();
+    (this.itens||[]).forEach(it=>{ const nome=String(it.marca||'').trim(); if(!nome) return; const chave=nome.toLocaleLowerCase('pt-BR'); if(!marcas.has(chave)) marcas.set(chave,{nome,qtd:0}); marcas.get(chave).qtd++; });
+    sel.replaceChildren(); const all=document.createElement('option'); all.value=''; all.textContent='Todas as marcas'; sel.appendChild(all);
+    Array.from(marcas.entries()).sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR')).forEach(([chave,info])=>{ const o=document.createElement('option'); o.value=chave; o.textContent=info.nome+' ('+info.qtd+')'; sel.appendChild(o); });
+    sel.value=marcas.has(cur)?cur:''; this.fMarca=sel.value;
+  },
   updateCount(){ const vis=this.itens.filter(it=>this.isVis(it)).length;
-    this._g('ecom-flt-count').textContent=(this.fCod||this.fCat||this.fCustoPendente)?`${vis} de ${this.itens.length} itens`:`${this.itens.length} itens no banco`;
+    this._g('ecom-flt-count').textContent=(this.fCod||this.fCat||this.fMarca||this.fCustoPendente)?`${vis} de ${this.itens.length} itens`:`${this.itens.length} itens no banco`;
     const pend=this.itens.filter(it=>this.revisaoVencida(it)).length, pendEst=this.itens.filter(it=>this.fornecedorVencido(it.codigo)).length;
     const aviso=this._g('ecom-custo-resumo');
     if(aviso){ aviso.className='custo-resumo'+((pend||pendEst)?' pendente':'');
@@ -4813,7 +4861,7 @@ const ecom = {
     if(paths.length){ const s=await sb.storage.from('produto-midia').remove(paths); if(s.error) throw s.error; }
     if(this.midiaCod===cod) this.midiaClose(); },
   // ===== fim BUILD 2026-08-26-T =====
-  render(){ this.midiaWire(); this.midiaPark(); this.populateCatFilter(); this.sentinela(); const tb=this._g('ecom-tbody');
+  render(){ this.midiaWire(); this.midiaPark(); this.populateCatFilter(); this.populateMarcaFilter(); this.sentinela(); const tb=this._g('ecom-tbody');
     if(!this.itens.length){ tb.innerHTML=''; show('#ecom-vazio'); this.updateCount(); return; }
     hide('#ecom-vazio');
     const rows=this.itens.map(it=>{ if(!this.isVis(it)) return '';
@@ -8631,6 +8679,117 @@ const catalogoPC = {
   }
 };
 
+
+/* BUILD 2026-12-06-CAT-SIM01 · Simulador Produto: exclusivamente estudo, sem escrita no banco */
+const simuladorProduto = {
+  _b:false,_carregando:null,_erro:'',_taxasShopee:[],
+  g(id){return document.getElementById(id);},
+  fmt(n){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});},
+  esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));},
+  bind(){
+    if(this._b) return; this._b=true;
+    ['sp-canal','sp-categoria','sp-tipo','sp-custo','sp-preco','sp-peso','sp-camp'].forEach(id=>{
+      const el=this.g(id); if(!el) return;
+      el.addEventListener(el.tagName==='SELECT' || el.type==='checkbox'?'change':'input',()=>{
+        if(id==='sp-canal') this.atualizarCanal(); this.calcular();
+      });
+    });
+    this.g('sp-limpar').addEventListener('click',()=>{
+      ['sp-categoria','sp-custo','sp-preco','sp-peso'].forEach(id=>this.g(id).value='');
+      this.g('sp-canal').value='ml'; this.g('sp-tipo').value='classico'; this.g('sp-camp').checked=false;
+      this.atualizarCanal(); this.calcular();
+    });
+  },
+  atualizarCanal(){
+    const sh=this.g('sp-canal').value==='shopee';
+    this.g('sp-tipo-wrap').style.display=sh?'none':'';
+    this.g('sp-camp-wrap').style.display=sh?'':'none';
+  },
+  montarCategorias(){
+    const el=this.g('sp-categoria'), atual=el.value;
+    const cats=(ecom.comList||[]).slice().sort((a,b)=>String(a.nome||a.sigla).localeCompare(String(b.nome||b.sigla),'pt-BR'));
+    el.replaceChildren(); const n=document.createElement('option'); n.value=''; n.textContent='— escolher —'; el.appendChild(n);
+    cats.forEach(cat=>{ const o=document.createElement('option'); o.value=cat.sigla; o.textContent=cat.nome||cat.sigla; el.appendChild(o); });
+    el.value=cats.some(x=>x.sigla===atual)?atual:'';
+  },
+  async onEnter(){
+    this.bind(); this.atualizarCanal();
+    const out=this.g('sp-summary'); out.textContent='Consultando PTAX, comissões e tabelas oficiais do APP…';
+    if(this._carregando) return this._carregando;
+    this._carregando=(async()=>{
+      this._erro='';
+      try{
+        await selectaUSD.atualizar(true);
+        // Mesmas fontes de dados dos simuladores oficiais; somente SELECT, nenhuma mutação.
+        await ecom.loadComissoes(); await ecom.loadFreteTbl();
+        if(!(ecom.comList||[]).length) throw Error('Tabela de comissões por categoria indisponível.');
+        this.montarCategorias();
+        // Tabela Shopee opcional para quem está simulando Mercado Livre.
+        try{
+          const tx=await sb.from('ecom_shopee_taxas').select('*').order('faixa_min');
+          if(tx.error) throw tx.error;
+          this._taxasShopee=tx.data||[];
+          if(!this._taxasShopee.length) throw Error('Tabela de tarifas Shopee vazia.');
+        }catch(e){ this._taxasShopee=[]; this._erro='Tarifas Shopee indisponíveis: '+String(e.message||e); }
+      }catch(e){this._erro=String(e.message||e);}
+      finally{this._carregando=null; this.calcular();}
+    })();
+    return this._carregando;
+  },
+  calcular(){
+    const out=this.g('sp-summary'), ptax=this.g('sp-ptax'); if(!out) return;
+    if(ptax) ptax.textContent=selectaUSD.rotulo();
+    const canal=this.g('sp-canal').value, cat=this.g('sp-categoria').value,
+      custoRaw=this.g('sp-custo').value.trim(),precoRaw=this.g('sp-preco').value.trim(),pesoRaw=this.g('sp-peso').value.trim();
+    const aviso=(msg,erro=false)=>{out.innerHTML='<span class="'+(erro?'sp-bad':'sp-muted')+'">'+this.esc(msg)+'</span>';};
+    if(!cat||!custoRaw||!precoRaw||!pesoRaw){aviso('Preencha categoria, custo, preço e peso para simular.');return;}
+    const custoUSD=Number(custoRaw),preco=Number(precoRaw),peso=Number(pesoRaw);
+    if(!(custoUSD>0&&preco>0&&peso>0)||!Number.isSafeInteger(peso)) {aviso('Informe custo e preço positivos e peso inteiro em gramas.',true);return;}
+    if(!selectaUSD.valido()){aviso('PTAX indisponível ou vencida: simulação bloqueada.',true);return;}
+    if(!(ecom.comMap&&ecom.comMap[cat])){aviso('Categoria sem comissão cadastrada. Confira a tabela no APP.',true);return;}
+    const prod={categoria:cat,custo_usd:custoUSD,peso_g:peso};
+    const custo=selectaUSD.custo(prod); if(!(custo>0)){aviso('Custo PTAX indisponível.',true);return;}
+    let margem,pct,comissao,frete=0,fixa=0,mp=0,imp=0,extra='',origem='';
+    if(canal==='ml'){
+      const tipo=this.g('sp-tipo').value, catCom=ecom.comMap[cat];
+      if((tipo==='premium'?catCom.p:catCom.c)==null){aviso('Comissão da categoria/tipo não cadastrada. Simulação bloqueada.',true);return;}
+      // Sem anúncio MLB não há tarifa fixa individual aferida abaixo de R$79.
+      if(preco<79){aviso('Preço inferior a R$ 79: tarifa fixa individual não aferida. Use o simulador do anúncio para esta faixa.',true);return;}
+      const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao,0,null);
+      if(!r.ok){aviso(r.reason||'Sem condição comercial válida para simular.',true);return;}
+      margem=r.margem; pct=r.margemPct*100; comissao=preco*r.comPct; frete=r.frete; fixa=r.comFixa; mp=r.antecipacaoMp;
+      imp=preco*ecom.impostoPrecificacaoPct()/100;
+      const outros=preco*ecom._n('ecom-outros')/100;
+      origem='Tabela por categoria · frete '+this.esc(r.freteOrig||'tabela')+' · reputação '+this.esc(ecom.reputacao);
+      extra='<span>Outros custos: R$ '+this.fmt(outros)+'</span><span>Antecipação MP (provisão): R$ '+this.fmt(mp)+'</span>';
+    } else {
+      // Motor Shopee usa faixa de preço, não a comissão da categoria ML.
+      const tabela=this._taxasShopee; // leitura mais recente deste simulador, sem usar cache antigo do canal
+      if(!tabela.length){aviso(this._erro||'Tabela Shopee não carregada.',true);return;}
+      // Contexto de consulta isolado: o motor é o mesmo, sem modificar o estado da Shopee.
+      const consulta=Object.create(shopeeTab); consulta.taxas=tabela;
+      {
+        const camp=!!this.g('sp-camp').checked;
+        const r=shopeeTab.margemDe.call(consulta,preco,camp,custo);
+        if(!r){aviso('Preço sem faixa de tarifa cadastrada na Shopee. Não foi possível simular.',true);return;}
+        margem=Math.round((r.lucro+Number.EPSILON)*100)/100; pct=margem/preco*100;
+        comissao=preco*r.t.pct/100; fixa=r.t.fixa; imp=r.imposto;
+        origem='Tarifa Shopee por faixa'+(camp?' · destaque +2,5 p.p.':'')+' · frete diferencial não incluído';
+        extra='<span>Frete adicional: não estimado (depende do pedido)</span><span>Antecipação MP: não se aplica à Shopee</span>';
+      }
+    }
+    if(!Number.isFinite(pct)||!Number.isFinite(margem)){aviso('Dados insuficientes para simular a margem.',true);return;}
+    const liberado=pct>=10;
+    out.innerHTML='<div class="sp-main"><span class="sp-pct '+(liberado?'sp-good':'sp-bad')+'">'+this.fmt(pct)+'%</span>'
+      +'<span class="sp-value">Lucro estimado R$ '+this.fmt(margem)+'</span>'
+      +'<span class="'+(liberado?'sp-good':'sp-bad')+'">'+(liberado?'✓ LIBERADO':'✕ ABAIXO DE 10%')+'</span></div>'
+      +'<div class="sp-details"><span>Custo PTAX: R$ '+this.fmt(custo)+'</span><span>Comissão: R$ '+this.fmt(comissao)+'</span>'
+      +'<span>Tarifa fixa: R$ '+this.fmt(fixa)+'</span>'+(canal==='ml'?'<span>Frete estimado: R$ '+this.fmt(frete)+'</span>':'')
+      +'<span>Imposto provisionado: R$ '+this.fmt(imp)+'</span>'+extra+'</div>'
+      +'<div class="sp-note">'+origem+'. Simulação comercial sem anúncio: tarifas reais, frete por dimensões e estornos de campanha podem alterar o resultado. Nada é gravado.</div>';
+  }
+};
+
 /* ===== BUILD 2026-08-08-C: aba Catálogo — roteador Consulta Produto / Simulador PC ===== */
 const catalogoTab = {
   sec: 'consulta', _b: false,
@@ -8647,13 +8806,14 @@ const catalogoTab = {
       b.classList.toggle('active', b.dataset.csec === s);
     });
     const con = document.getElementById('csec-consulta');
-    if(s === 'consulta'){
-      con.style.display = '';
-      hide('#tab-simulador');
+    const sp=document.getElementById('csec-simproduto');
+    con.style.display=s==='consulta'?'':'none';
+    if(sp) sp.style.display=s==='simproduto'?'':'none';
+    if(s==='simpc') show('#tab-simulador'); else hide('#tab-simulador');
+    if(s==='consulta'){
       catalogoPC.bind(); ecom.onEnter().then(()=>catalogoPC.show());
-    } else {
-      con.style.display = 'none';
-      show('#tab-simulador');
+    } else if(s==='simproduto') {
+      simuladorProduto.onEnter();
     }
   }
 };
