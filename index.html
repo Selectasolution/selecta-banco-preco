@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-05-ARQ01 | ML/Shopee: Controle de anúncios mostra só ativos/pausados; encerrados continuam intactos nas tabelas, alterações e vendas; export operacional ML segue ativos; sem SQL/Edge/fórmulas. -->
 <!-- BUILD 2026-12-05-FIN-UX01 | Financeiro > Despesas: titulo Lancamentos, retirada de textos informativos e resumo repetitivo, avisos de excecao preservados. Zero alteracao de dados, calculos, SQL/Edge. -->
 <!-- BUILD 2026-12-05-CORR08A-UI-C01 | Financeiro: modelo C aprovado, quatro sub-abas, DRE via RPC intacta, sem SQL/Edge; base ALVO-BUSCA04 09h15. -->
 <!-- BUILD 2026-12-05-ALVO-BUSCA04 | ML: pesquisa única com menu interno de ordenação (mais/menos procurados, margem decrescente, preco vigente decrescente); default visitas 3d desc, preserva ativos/pausados/encerrados e motor de margem; remove filtros de periodo e subtitulo. Zero SQL/Edge. -->
@@ -7040,7 +7041,7 @@ const ecomAlvo={
       return {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg};
     };
     const ordem=this.anunciosOrdem||''; // sem opção marcada = visitas 3 dias, maior para menor
-    const lista=(this.anuncios||[]).map(an=>({an,m:metDe(an),sim:simLinha(an)}));
+    const lista=(this.anuncios||[]).filter(an=>an.ativo!==false).map(an=>({an,m:metDe(an),sim:simLinha(an)})); // SELECTA-ARQ01: encerrados fora do Controle; registros e vinculos continuam em this.anuncios/Supabase
     lista.sort((a,b)=>{
       const estado=x=>x.an.ativo===false?2:(x.an.pausado?1:0);
       const x=estado(a),y=estado(b); if(x!==y) return x-y;
@@ -7069,8 +7070,7 @@ const ecomAlvo={
     const cnt=this._g('al-anuncios-count'), msg=this._g('al-anuncios-busca-msg');
     const ativos=lista.filter(r=>r.an.ativo!==false&&!r.an.pausado).length;
     const paus=lista.filter(r=>r.an.ativo!==false&&r.an.pausado).length;
-    const encerr=lista.filter(r=>r.an.ativo===false).length;
-    if(cnt) cnt.textContent=ativos+' ativos'+(paus?' · '+paus+' pausados':'')+(encerr?' · '+encerr+' encerrados':'');
+    if(cnt) cnt.textContent=ativos+' ativos'+(paus?' · '+paus+' pausados':'');
     if(msg) msg.textContent=f?rows.length+' de '+lista.length:'';
     const quando=this._g('al-metricas-quando'); if(quando) quando.textContent=met.quando?((met.velho?'⚠ ':'')+'visitas '+met.quando+(met.velho?' · leitura antiga':'')):'visitas sem leitura atual';
     const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('ML conferido '+this.syncQuando+(this.syncOk===false?' · falhou':'')):'ML sem conferência atual';
@@ -7220,7 +7220,7 @@ const ecomAlvo={
     if(typeof ecom==='undefined'||!ecom.loaded) return {erro:'Cat\u00e1logo ainda n\u00e3o carregado \u2014 tente de novo em instantes.'};
     const rep=(ecom.reputacao||'verde');
     const fR=v=>(+v).toFixed(2).replace('.',',');
-    const anns=this.anuncios||[];
+    const anns=(this.anuncios||[]).filter(an=>an.ativo!==false); // SELECTA-ARQ01: export operacional não inclui anúncios encerrados
     const _flt=(usarFiltro===false)?'':(this.anunciosFiltro||'').trim().toLowerCase();
     const hoje0=new Date(); hoje0.setHours(0,0,0,0);
     const diasDe=s=>{ const p=String(s||'').slice(0,10).split('-').map(Number); if(p.length<3||!p[0]) return null; return Math.round((hoje0-new Date(p[0],p[1]-1,p[2]))/864e5); };
@@ -11080,15 +11080,15 @@ const shopeeTab={
     const box=this._g('shp-ct-list'); if(!box) return;
     const cnt=this._g('shp-ct-count'), bmsg=this._g('shp-ct-busca-msg'), sq=this._g('shp-ct-quando');
     if(sq) sq.textContent='Sem integração de visitas · custos PTAX atualizados ao carregar';
-    const all=[...(this.anuncios||[]),...(this.encerrados||[])];
+    const all=[...(this.anuncios||[])]; // SELECTA-ARQ01: arquivo de encerrados em this.encerrados, fora do Controle
     const flt=(this.ctlFiltro||'').trim().toLowerCase();
     const lista=all.filter(a=>!flt||[a.codigo,a.titulo,a.shopee_item_id].some(x=>String(x||'').toLowerCase().includes(flt)));
     lista.sort((a,b)=>{
       const st=x=>x.ativo===false?2:x.pausado?1:0;
       return st(a)-st(b)||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR')||Number(a.id)-Number(b.id);
     });
-    const nAtv=this.anuncios.filter(a=>!a.pausado).length,nPaus=this.anuncios.length-nAtv,nEnc=this.encerrados.length;
-    if(cnt) cnt.textContent=nAtv+' ativos'+(nPaus?' · '+nPaus+' pausados':'')+(nEnc?' · '+nEnc+' encerrados':'');
+    const nAtv=this.anuncios.filter(a=>!a.pausado).length,nPaus=this.anuncios.length-nAtv;
+    if(cnt) cnt.textContent=nAtv+' ativos'+(nPaus?' · '+nPaus+' pausados':'');
     if(bmsg) bmsg.textContent=flt?lista.length+' de '+all.length:'';
     const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
     const linhas=lista.map(a=>{
