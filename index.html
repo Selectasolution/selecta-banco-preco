@@ -168,6 +168,7 @@
 <!-- BUILD 2026-07-13-A | selecta-banco-preco | PAUSAR/REATIVAR NO CONTROLE (decisão Igor 13/07 — origem: falsos ZUMBI-2 de 12–13/07 causados por Remover apagar o vínculo anúncio×produto): (1) Colunas pausado/pausado_em em ecom_anuncios (SQL aplicado 13/07). (2) Controle: botão Pausar (vira Reativar quando pausado), linha sem cor + badge PAUSADO ao fim da fila, contador separa ativos × pausados, ação logada em ecom_anuncio_alteracao — rito: ML PRIMEIRO, registro depois. (3) Análise Comercial: pausados saem do quadrante ATIVOS, da sugestão automática de divergência e do ZUMBI-2 automático; ganham seção própria ao fim com cruzamento novo: pausado × ativo no lote = ⚠ pausa não executada no ML · fora do lote = fecho ✓. (4) Fix: célula Veredito (quadrante Novos) com overflow oculto — texto não invade mais a coluna Margem. | base: 2026-07-12-B -->
 <!-- BUILD 2026-07-12-B | selecta-banco-preco | RÉGUA 10% + COLCHÃO 6% (decisão Igor 12/07 — fim do dropship Foz, saída NE/Teresina, capital caro): (1) Piso operacional 12%→10% em TODO o app: veredito do Simulador (≥10% Priorizar/verde · >0 e <10% Analisar/amarelo · ≤0 Excluir/vermelho — prejuízo nunca amarelo, guarda mantida), cores da tabela e do formulário, bloqueio LIBERADO/NEGADO do Controle da Alexia (pct>=10) e mensagem de gravação bloqueada, cores/abaixoPiso da Análise Comercial e da Estratégia. (2) Colchão default 3%→6%: input do Simulador, fallback do calc espelhado, preview de venda (0.06) e rótulos (rótulo de registro salvo virou genérico — vendas antigas foram gravadas a 3%). (3) Comando embutido v1.9 com a régua nova e supersessão declarada. PENDÊNCIA SQL (NÃO aplicada aqui): ecom_fn_margem_alvo (passa_piso) e colchao_valor server-side podem manter 12%/3% — diagnóstico a rodar no SQL Editor antes do patch. | base: -A (477017b) -->
 <!DOCTYPE html>
+<!-- CORR-ML-SYNC-02B | 2026-12-06 | Referências comerciais validadas por MLB; sem alteração no banco ou motor de margens. -->
 <!-- SELECTA FIS03 | provisao comercial 7,50% | 2026-11-14 | somente PRECIFICACAO futura | SEM alteracao fiscal historica ou Supabase -->
 <html lang="pt-BR">
 <head>
@@ -6770,17 +6771,9 @@ const ecomAlvo={
     try{ const ma=await sb.from('ecom_anuncios').select('anuncio_mlb,titulo,produto_codigo');
       if(!ma.error){ (ma.data||[]).forEach(a=>{ if(a.anuncio_mlb) this.mesaAnuncios[a.anuncio_mlb]={titulo:a.titulo,produto_codigo:a.produto_codigo}; }); }
     }catch(e){ console.warn('mesaAnuncios:',e.message); }
-    // Fallback (ordem 06/07): MLB fora de ecom_anuncios busca identificação no LOTE ATUAL do snapshot.
-    // Regra: NUNCA renderizar item da mesa sem código/título. Estado = lote atual, nunca distinct do histórico.
-    this.loteAtualMlbs=null; // null = snapshot ilegível (não filtrar às cegas); Set = lote atual conhecido
-    this.snapAtual={}; this.snapQuando=null; // BUILD -L · quadro do lote atual: preço publicado, visitas, status por MLB (normalizado)
-    try{ const s1=await sb.from('ecom_mercado_snapshot').select('lote,capturado_em').order('capturado_em',{ascending:false}).limit(1);
-      const l0=(!s1.error && s1.data && s1.data[0])?s1.data[0]:null; const lt=l0?l0.lote:null;
-      if(l0&&l0.capturado_em){ try{ this.snapQuando=new Date(l0.capturado_em).toLocaleString('pt-BR'); }catch(_e){} }
-      if(lt){ const s2=await sb.from('ecom_mercado_snapshot').select('anuncio_mlb,titulo,produto_codigo,preco,visitas,status_ml,price_to_win,winner_price,comp_status').eq('lote',lt); /* BUILD 2026-10-16-B: + price_to_win p/ margem no ptw do Export */
-        if(!s2.error){ this.loteAtualMlbs=new Set(); (s2.data||[]).forEach(a=>{ if(a.anuncio_mlb){ const k=this._normMlb(a.anuncio_mlb); this.loteAtualMlbs.add(a.anuncio_mlb); if(k) this.loteAtualMlbs.add(k); if(k) this.snapAtual[k]=a; if(!this.mesaAnuncios[a.anuncio_mlb]) this.mesaAnuncios[a.anuncio_mlb]={titulo:a.titulo,produto_codigo:a.produto_codigo}; } }); }
-      }
-    }catch(e){ console.warn('mesaAnuncios fallback snapshot:',e.message); }
+    // CORR-ML-SYNC-02B: leitura integral por MLB, sem inferir presença no ML a partir de um snapshot.
+    await this.carregarReferenciasComerciais();
+    Object.values(this.snapAtual||{}).forEach(a=>{ if(a.snapshot_id!=null && !this.mesaAnuncios[a.anuncio_mlb]) this.mesaAnuncios[a.anuncio_mlb]={titulo:a.titulo,produto_codigo:a.produto_codigo}; });
     // Última alteração da Alexia por MLB — usado pra pintar Sugestão de AZUL quando ela agiu depois da última análise
     this.ultAlteracao={}; this.altHist={};
     try{ const ua=await sb.from('ecom_anuncio_alteracao').select('mlb,criado_em,campo,preco_anterior,preco_novo,motivo').order('criado_em',{ascending:false});
@@ -6794,11 +6787,12 @@ const ecomAlvo={
     // BUILD 2026-08-26-E: marcador de leitura do historico (Analise Comercial)
     this.histLido={};
     try{ const hl=await sb.from('ecom_anuncio_hist_lido').select('mlb,lido_em'); if(!hl.error) (hl.data||[]).forEach(x=>{ if(x.mlb) this.histLido[x.mlb]=x.lido_em; }); }catch(e){ console.warn('histLido:',e.message); }
-    this.syncOk=null; this.syncDiv={}; this.syncOrfaos=null; // BUILD 2026-10-24-A
+    this.syncOk=null; this.syncDiv={}; this.syncOrfaos=null; this.syncDivCarregado=false; // BUILD 2026-10-24-A
     try{ const sr=await sb.from('ecom_sync_run').select('executado_em,modo,ok,erro,resumo').eq('modo','sync').order('executado_em',{ascending:false}).limit(1); // BUILD 2026-08-26-J: so o sync ve o catalogo inteiro; o full varre 25 por vez e zerava o semaforo dos demais
-      if(!sr.error&&sr.data&&sr.data[0]){ const r0=sr.data[0]; this.syncQuandoIso=r0.executado_em; this.syncErro=r0.erro||null; /* BUILD 2026-10-16-A · V2 */ this.syncQuando=new Date(r0.executado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); this.syncOk=r0.ok!==false;
+      if(!sr.error&&sr.data&&sr.data[0]){ const r0=sr.data[0]; this.syncQuandoIso=r0.executado_em; this.syncErro=r0.erro||null; /* BUILD 2026-10-16-A · V2 */ this.syncQuando=new Date(r0.executado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); this.syncOk=r0.ok===true;
         // BUILD 2026-08-26-C: estado atual gravado pela varredura (v4.3): resumo.divergentes (sync) ou resumo.sync.divergentes (full)
         const rs=r0.resumo||{}; const dv=Array.isArray(rs.divergentes)?rs.divergentes:(rs.sync&&Array.isArray(rs.sync.divergentes)?rs.sync.divergentes:[]);
+        this.syncDivCarregado=Array.isArray(rs.divergentes)||(rs.sync&&Array.isArray(rs.sync.divergentes));
         dv.forEach(d=>{ const k=this._normMlb(d.mlb); if(k) (this.syncDiv[k]=this.syncDiv[k]||[]).push(d); });
         this.syncOrfaos=Array.isArray(rs.sem_cadastro)?rs.sem_cadastro:null; /* BUILD 2026-10-24-A: lista de orfaos (ml-market v4.6); null = Edge anterior */ }
     }catch(e){ console.warn('syncRun:',e.message); }
@@ -6806,6 +6800,25 @@ const ecomAlvo={
   },
   // BUILD 2026-10-16-A · V2: faixa vermelha no topo do Alvo quando a vigilancia app x ML esta cega (ultima varredura com erro) ou parada (> 60 min; o sync roda a cada 30)
   VIG_MAX_MIN:60,
+  _refQualidade(r){
+    if(!r || r.snapshot_id==null || !r.capturado_em) return 'INDISPONIVEL';
+    const t=Date.parse(r.capturado_em), idade=Date.now()-t;
+    return r.qualidade==='ATUAL' && Number.isFinite(t) && idade>=0 && idade<=86400000 ? 'ATUAL':'ANTIGA';
+  },
+  _refData(r){ return r&&r.capturado_em ? new Date(r.capturado_em).toLocaleString('pt-BR'):'—'; },
+  _syncRecente(){ const t=Date.parse(this.syncQuandoIso||''); return this.syncOk===true && Number.isFinite(t) && Date.now()-t>=0 && Date.now()-t<=this.VIG_MAX_MIN*60000; },
+  async carregarReferenciasComerciais(){
+    this.loteAtualMlbs=null; this.snapAtual={}; this.snapQuando=null;
+    try{
+      const rows=await selectaLerTudo('ecom_vw_referencia_comercial_v1','anuncio_mlb,snapshot_id,lote,capturado_em,produto_codigo,titulo,preco,visitas,status_ml,catalogo,price_to_win,winner_price,comp_status,visit_share,visitas_janela_dias,qualidade,motivo_qualidade,ultima_captura_bruta,ultima_execucao_full',null,['anuncio_mlb']);
+      const map=Object.create(null), ids=new Set();
+      for(const a of rows){ const k=this._normMlb(a.anuncio_mlb); if(!k||ids.has(k)) throw new Error('Identidade comercial repetida ou inválida'); ids.add(k); map[k]=a; }
+      this.snapAtual=map; this.loteAtualMlbs=ids;
+      const datas=rows.filter(a=>a.snapshot_id!=null&&a.capturado_em).map(a=>Date.parse(a.capturado_em)).filter(Number.isFinite);
+      this.snapQuando=datas.length?new Date(Math.max(...datas)).toLocaleString('pt-BR'):null;
+      return rows;
+    }catch(e){ console.warn('Referências comerciais:',e.message); return null; }
+  },
   renderVigilancia(){ const box=this._g('al-vig-alerta'); if(!box) return;
     const fH=iso=>{ try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(_e){ return String(iso||''); } };
     const ea=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -6822,7 +6835,7 @@ const ecomAlvo={
 
   // BUILD 2026-10-24-A: ORFAOS — anuncio ativo no ML sem registro no app (resumo.sem_cadastro da ml-market v4.6).
   // Doutrina: a varredura informa, o humano decide. Sem "ignorar": ativo no ML = ativo no app (Igor 24/10).
-  _orfaosVivos(){ const lst=Array.isArray(this.syncOrfaos)?this.syncOrfaos:null; if(!lst) return null;
+  _orfaosVivos(){ const lst=this._syncRecente()&&Array.isArray(this.syncOrfaos)?this.syncOrfaos:null; if(!lst) return null;
     const noApp=new Set((this.anuncios||[]).map(a=>this._normMlb(a.anuncio_mlb)).filter(Boolean)); // ja cadastrado/trocado desde a varredura sai da faixa
     return lst.filter(o=>o&&o.mlb&&!noApp.has(this._normMlb(o.mlb))); },
   _orfaoSub(o){ if(!o||!o.substitui) return null; // valido so se o registro ainda aponta o MLB encerrado e segue encerrado
@@ -6879,7 +6892,8 @@ const ecomAlvo={
     try{ const sr=await sb.from('ecom_sync_run').select('executado_em,ok,erro').eq('modo','sync').order('executado_em',{ascending:false}).limit(1);
       if(!sr.error&&sr.data&&sr.data[0]){ const r0=sr.data[0]; const antes=this.syncQuandoIso;
         const novo=!antes||new Date(r0.executado_em).getTime()>new Date(antes).getTime();
-        this.syncQuandoIso=r0.executado_em; this.syncOk=r0.ok!==false; this.syncErro=r0.erro||null;
+        if(novo){this.syncDiv={};this.syncOrfaos=null;this.syncDivCarregado=false;}
+        this.syncQuandoIso=r0.executado_em; this.syncOk=r0.ok===true; this.syncErro=r0.erro||null;
         this.syncQuando=new Date(r0.executado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
         this.renderVigilancia();
         const alvo=document.getElementById('ecom-sub-alvo'), tabMl=document.getElementById('tab-ecommerce'); const visivel=!!(alvo&&tabMl&&alvo.style.display!=='none'&&!tabMl.classList.contains('hidden-section'));
@@ -6929,26 +6943,23 @@ const ecomAlvo={
     // do pacote embute. Falha aqui NÃO é engolida: vira seção "RADAR — MUDO" no
     // pacote, e o comando geral trata radar mudo como parada obrigatória do chat.
     try{
-      // BUILD 2026-08-25-K: lotes distintos primeiro; ANTERIOR = lote mais recente com >= 9h de distancia do atual (meio dia), nao o imediatamente anterior
-      const sl=await sb.from('ecom_mercado_snapshot').select('lote,capturado_em').order('capturado_em',{ascending:false}).limit(400*50);
-      if(sl.error) throw sl.error;
-      const lotes=[]; const vist={};
-      (sl.data||[]).forEach(r=>{ if(r.lote&&!vist[r.lote]){ vist[r.lote]=true; lotes.push({lote:r.lote,quando:r.capturado_em}); } });
-      if(!lotes.length){ this._radarMd='## Radar — MUDO\nSnapshot sem capturas. PARADA OBRIGATORIA: verificar cron do snapshot antes de qualquer analise.\n\n'; return; }
-      const tAt=new Date(lotes[0].quando).getTime(); const H9=9*3600*1000;
-      const antL=lotes.find((l,i)=>i>0 && (tAt-new Date(l.quando).getTime())>=H9) || lotes[1] || null;
-      const atualId=lotes[0].lote, antId=antL?antL.lote:null;
-      const snap=await sb.from('ecom_mercado_snapshot')
-        .select('lote,capturado_em,anuncio_mlb,produto_codigo,titulo,preco,winner_price,price_to_win,comp_status,visit_share,visitas,status_ml')
-        .in('lote',antId?[atualId,antId]:[atualId]);
-      if(snap.error) throw snap.error;
-      const rows=snap.data||[];
+      const rows=await this.carregarReferenciasComerciais();
+      if(rows===null) throw new Error('Referência validada indisponível');
       const atual={}, ant={};
-      rows.forEach(r=>{
-        if(!r.produto_codigo) return; /* escopo Selecta: paralelos fora */
-        if(r.lote===atualId) atual[r.anuncio_mlb]=r;
-        else if(antId && r.lote===antId) ant[r.anuncio_mlb]=r;
-      });
+      rows.forEach(r=>{ if(r.produto_codigo) atual[r.anuncio_mlb]=r; });
+      const atuais=rows.filter(r=>this._refQualidade(r)==='ATUAL');
+      const tAt=atuais.length?Math.max(...atuais.map(r=>Date.parse(r.capturado_em))):null;
+      let antL=null,antId=null;
+      if(tAt!=null){
+        const prev=await sb.from('ecom_sync_run').select('lote,executado_em').eq('modo','full').eq('ok',true).not('lote','is',null).lt('executado_em',new Date(tAt-9*3600000).toISOString()).order('executado_em',{ascending:false}).limit(1);
+        if(prev.error) throw prev.error;
+        if(prev.data&&prev.data[0]){ antL={quando:prev.data[0].executado_em}; antId=prev.data[0].lote; }
+        if(antId){
+          // Só o lote ANTERIOR aprovado: nunca a última captura bruta.
+          const anteriores=await selectaLerTudo('ecom_mercado_snapshot','id,lote,capturado_em,anuncio_mlb,produto_codigo,titulo,preco,winner_price,price_to_win,comp_status,visit_share,visitas,status_ml,catalogo,visitas_janela_dias,bruto',q=>q.eq('lote',antId));
+          anteriores.forEach(r=>{ if(r.status_ml==='active' && typeof r.catalogo==='boolean' && r.preco!=null && +r.preco>0 && r.visitas!=null && +r.visitas>=0 && String(r.titulo||'').trim() && (!r.catalogo||(r.comp_status&&!r.bruto?.competicao?.erro))){ const a=ant[r.anuncio_mlb]; if(!a||Date.parse(r.capturado_em)>Date.parse(a.capturado_em)||(r.capturado_em===a.capturado_em&&+r.id>+a.id)) ant[r.anuncio_mlb]=r; } });
+        }
+      }
       let marg={}; // BUILD 2026-10-16-A: margem por MLB = motor do Controle sobre o preco praticado (fim da chamada a ecom_fn_margem_alvo, funcao do banco fora do index)
       try{ const prodMap={}; ((typeof ecom!=='undefined'&&ecom.itens)||[]).forEach(p=>{ prodMap[String(p.codigo||'').toUpperCase()]=p; });
         (this.anuncios||[]).forEach(an=>{ const k=this._normMlb(an.anuncio_mlb); const prod=prodMap[String(an.produto_codigo||'').toUpperCase()]; if(!k||!prod) return;
@@ -6964,37 +6975,39 @@ const ecomAlvo={
         const a=atual[mlb], b=ant?ant[mlb]:null;
         const m=marg[this._normMlb(mlb)]||{}; // BUILD 2026-10-16-A: por MLB
         const evs=[];
-        if(b){
+        const qualidade=this._refQualidade(a);
+        if(qualidade==='ATUAL'&&b){
           const wA=num(a.winner_price), wB=num(b.winner_price);
           if(wA!=null&&wB!=null&&wA!==wB) evs.push('winner '+this.fmt(wB)+' -> '+this.fmt(wA)+(wA>wB?' SUBIU':' CAIU'));
           if(wA!=null&&wB==null) evs.push('winner apareceu: '+this.fmt(wA));
-          if(wA==null&&wB!=null) evs.push('winner sumiu (era '+this.fmt(wB)+')');
+          // Ausência de winner não comprova perda de posição.
           const pA=num(a.preco), pB=num(b.preco);
           if(pA!=null&&pB!=null&&pA!==pB) evs.push('nosso preco '+this.fmt(pB)+' -> '+this.fmt(pA));
-          if(String(a.comp_status)!==String(b.comp_status)) evs.push('status '+b.comp_status+' -> '+a.comp_status);
-          if(String(a.visit_share)!==String(b.visit_share)) evs.push('visit_share '+b.visit_share+' -> '+a.visit_share);
-        } else if(antId){ evs.push('novo no radar'); }
-        const it={mlb,cod:a.produto_codigo,preco:num(a.preco),winner:num(a.winner_price),visitas:(a.visitas==null?0:+a.visitas),margem:(m.margem_pct!=null?m.margem_pct*100:null),zumbi:!!inativos[a.produto_codigo],evs};
+          if(a.comp_status!=null&&b.comp_status!=null&&String(a.comp_status)!==String(b.comp_status)) evs.push('status '+b.comp_status+' -> '+a.comp_status);
+          if(a.visit_share!=null&&b.visit_share!=null&&String(a.visit_share)!==String(b.visit_share)) evs.push('visit_share '+b.visit_share+' -> '+a.visit_share);
+        } else if(qualidade!=='ATUAL'){ evs.push(qualidade+' — não comparar nem recomendar ajuste'); } else if(antId){ evs.push('sem referência anterior comparável'); }
+        const it={mlb,cod:a.produto_codigo,preco:num(a.preco),winner:num(a.winner_price),visitas:(a.visitas==null?null:+a.visitas),qualidade,quando:this._refData(a),margem:(m.margem_pct!=null?m.margem_pct*100:null),zumbi:!!inativos[a.produto_codigo],evs};
         if(evs.length||it.zumbi) eventos.push(it); else parados.push(it);
       });
-      const sumiram=antId?Object.keys(ant).filter(m=>!atual[m]).map(m=>ant[m]):[];
+      const sumiram=[]; // referência restrita ao cadastro: ausência não comprova saída do ML.
       const codigos={}; Object.keys(atual).forEach(m=>{ codigos[atual[m].produto_codigo]=1; });
       const foraPiso=Object.keys(atual).filter(m=>{ const x=marg[this._normMlb(m)]; return x&&x.passa_piso===false; }).length; // BUILD 2026-10-16-A: por MLB
       const zumbis=eventos.filter(e=>e.zumbi).length;
       eventos.sort((x,y)=>((y.zumbi?1:0)-(x.zumbi?1:0))||(y.evs.length-x.evs.length)||(y.visitas-x.visitas));
       parados.sort((x,y)=>y.visitas-x.visitas);
       const md=[];
-      md.push('## Radar — delta entre os 2 últimos lotes');
-      md.push('Lote atual: '+new Date(lotes[0].quando).toLocaleString('pt-BR')+(antL?' · anterior: '+new Date(antL.quando).toLocaleString('pt-BR'):' · sem lote anterior'));
-      md.push('KPIs: SKUs '+Object.keys(atual).length+' · movimentaram '+eventos.length+' · fora do piso '+foraPiso+' · zumbis '+zumbis+' · sairam do lote '+sumiram.length);
+      md.push('## Radar — referências comerciais validadas');
+      md.push('ATUAL '+atuais.length+' · ANTIGA '+rows.filter(r=>this._refQualidade(r)==='ANTIGA').length+' · INDISPONÍVEL '+rows.filter(r=>this._refQualidade(r)==='INDISPONIVEL').length);
+      md.push(atuais.length?'Comparação apenas de referências atuais com lote anterior aprovado, quando disponível.':'PARADA OBRIGATÓRIA para decisões de concorrência: não há referência atual confirmada. Dados históricos não indicam posição atual.');
+      md.push('KPIs: anúncios '+Object.keys(atual).length+' · registros para revisão '+eventos.length+' · fora do piso (cadastro) '+foraPiso+' · produtos inativos '+zumbis); 
       md.push('');
-      md.push('| Código | MLB | Evento(s) | Nosso | Winner | Visitas | Margem% |');
-      md.push('|---|---|---|---|---|---|---|');
+      md.push('| Código | MLB | Qualidade / captura | Evento(s) | Nosso (ref.) | Winner (ref.) | Visitas (ref.) | Margem% (cadastro) |');
+      md.push('|---|---|---|---|---|---|---|---|');
       const cel=s=>String(s==null?'':s).replace(/\|/g,'/');
-      eventos.forEach(e=>{ md.push('| '+[cel(e.cod)+(e.zumbi?' (ZUMBI)':''),cel(e.mlb),cel(e.evs.join(' · ')||'-'),(e.preco!=null?this.fmt(e.preco):'—'),(e.winner!=null?this.fmt(e.winner):'—'),e.visitas,(e.margem!=null?e.margem.toFixed(1):'—')].join(' | ')+' |'); });
+      eventos.forEach(e=>{ md.push('| '+[cel(e.cod)+(e.zumbi?' (ZUMBI)':''),cel(e.mlb),cel(e.qualidade+' · '+e.quando),cel(e.evs.join(' · ')||'-'),(e.preco!=null?this.fmt(e.preco):'—'),(e.winner!=null?this.fmt(e.winner):'—'),(e.visitas==null?'—':e.visitas),(e.margem!=null?e.margem.toFixed(1):'—')].join(' | ')+' |'); });
       if(!eventos.length) md.push('| (sem movimento) | | | | | | |');
       md.push('');
-      md.push('Sem movimento (final da fila): '+parados.length+' anúncio(s)'+(sumiram.length?(' · Sairam do lote: '+sumiram.map(r=>r.produto_codigo+' #'+r.anuncio_mlb).join(', ')):''));
+      md.push('Sem mudança demonstrada: '+parados.length+' anúncio(s). Ausência de referência não comprova saída do ML.');
       this._radarMd=md.join('\n')+'\n\n';
     }catch(e){
       this._radarMd='## Radar — MUDO\nFalha na leitura do snapshot: '+String(e&&e.message||e)+'\nPARADA OBRIGATORIA: diagnosticar permissão (GRANT) ou cron antes de qualquer analise.\n\n';
@@ -7007,7 +7020,7 @@ const ecomAlvo={
     // Filtro de fósseis (aprovado 06/07): veredito só rende se o MLB está no cadastro OU vivo no lote atual.
     // Histórico em ecom_resultado_anuncio fica intacto (auditoria imutável) — só sai da TELA.
     // Snapshot ilegível (loteAtualMlbs=null) = não filtrar às cegas: mostra tudo.
-    const vivos=this.loteAtualMlbs;
+    const orfaosVivos=this._orfaosVivos(); const vivos=orfaosVivos===null?null:new Set([...Object.keys(this.snapAtual||{}),...orfaosVivos.flatMap(o=>[o.mlb,this._normMlb(o.mlb)])]);
     let itens=Object.values(this.resultados||{});
     let fosseis=0;
     if(vivos){ const antes=itens.length; itens=itens.filter(r=>anByMlb[r.anuncio_mlb]&&anByMlb[r.anuncio_mlb].produto_codigo?true:(anByMlb[r.anuncio_mlb]||vivos.has(r.anuncio_mlb))); fosseis=antes-itens.length; }
@@ -7058,6 +7071,7 @@ const ecomAlvo={
   // O mesmo motor _simMargem calcula Controle, Editar e auditoria, sempre usando custo de reposição PTAX.
   async atualizarMetricasControle(){
     this._controleMetricas=await this._metricasVisitas();
+    await this.carregarReferenciasComerciais();
     this.renderAnuncios();
     const prodMap={}; ((typeof ecom!=='undefined'&&ecom.itens)||[]).forEach(p=>{prodMap[String(p.codigo||'').trim().toUpperCase()]=p;});
     await this.renderIntegridade((this.anuncios||[]).filter(a=>a.ativo!==false),prodMap,this._g('al-atv-integridade'));
@@ -7138,6 +7152,7 @@ const ecomAlvo={
       const dv=this.divergencia(an); const encerrado=(an.ativo===false);
       const stale=!!(met.velho);
       const alertas=[];
+      if(!encerrado&&!an.pausado){ const ref=(this.snapAtual||{})[this._normMlb(mlb)], q=this._refQualidade(ref); alertas.push('<span title="'+esc('Referência de concorrência: '+this._refData(ref))+'" style="color:'+(q==='ATUAL'?'var(--eemerald)':'var(--eamber)')+'">'+(q==='ATUAL'?'REF. ATUAL':q==='ANTIGA'?'REF. ANTIGA':'SEM REF.')+'</span>'); }
       if(promo){ alertas.push('<span title="promoção ativa" style="color:var(--eteal)">PROMO</span>'); if(an.promo_ml_pct==null&&!an.pausado&&an.ativo!==false) alertas.push('<span title="Estorno da promoção ML não aferido: margem conservadora" style="color:var(--eamber)">⚑ CAMPANHA</span>'); }
       if(dv.estado==='div') alertas.push('<span title="REGISTRO ≠ ML: margem baseada no registro, conferir histórico" style="color:var(--ered)">⚠ ML</span>');
       if(encerrado) alertas.push('<span style="color:#fca5a5">ENCERRADO</span>');
@@ -7166,7 +7181,7 @@ const ecomAlvo={
   // BUILD 2026-08-26-C: divergencia = o anuncio esta na lista de divergentes da ULTIMA varredura (estado atual app x ML).
   // estado: 'div' (preco/promocao diferem do ML agora) · 'ok' (iguais) · 'na' (sem varredura valida)
   divergencia(an){ const out={estado:'na',itens:[]};
-    if(!an||!an.anuncio_mlb) return out; if(!this.syncQuando||this.syncOk===false) return out;
+    if(!an||!an.anuncio_mlb) return out; if(!this._syncRecente()||!this.syncDivCarregado) return out;
     const k=this._normMlb(an.anuncio_mlb); out.itens=(this.syncDiv&&this.syncDiv[k])||[];
     out.estado=out.itens.length?'div':'ok'; return out; },
   toggleSug(anid, mlb){
@@ -7311,7 +7326,8 @@ const ecomAlvo={
           +'- detalhes: reposi\u00e7\u00e3o PTAX R$ '+fR(selectaUSD.custo(prod))+' \u00b7 US$ '+fR(prod.custo_usd)+' \u00b7 comiss\u00e3o '+(r.comPct*100).toFixed(2)+'% ('+comOrigem+')'+(r.comFixa>0?(' \u00b7 tarifa fixa R$ '+fR(r.comFixa)):'')+' \u00b7 frete R$ '+fR(r.frete)+' ('+this._freteOrigemLabel(r)+')'+(r.pesoMl!=null?(' \u00b7 peso ML '+Math.round(r.pesoMl)+' g'):'')+' · líquido ML estimado R$ '+fR(r.liquidoMlPrevisto)+' · antecip. MP R$ '+fR(r.antecipacaoMp)+(r.estorno>0?(' \u00b7 estorno campanha +R$ '+fR(r.estorno)):'')+'\n';
         if(prod.estoque_atual!=null) md+='- estoque (cat\u00e1logo): '+prod.estoque_atual+' un.\n';
         // BUILD 2026-10-16-B: margem no price_to_win (substitui margem_alvo do dossie SQL) — mesmo motor _simMargem, preco cheio, sem estorno; frete da faixa do ptw quando o ML ja declarou
-        { const sn=(this.snapAtual||{})[this._normMlb(an.anuncio_mlb)]||null; const ptw=(sn&&sn.price_to_win!=null)?+sn.price_to_win:null;
+        { const sn=(this.snapAtual||{})[this._normMlb(an.anuncio_mlb)]||null; const qualidade=this._refQualidade(sn); const ptw=(qualidade==='ATUAL'&&sn.price_to_win!=null)?+sn.price_to_win:null;
+          md+='- referência comercial: '+qualidade+' · '+this._refData(sn)+(qualidade!=='ATUAL'?' · não usar para decisão de concorrência':'')+'\n';
           if(ptw!=null&&ptw>0){ const rw=this._simMargem(prod,ptw,tipo,rep,0,an);
             md+='- price_to_win R$ '+fR(ptw)+(sn.winner_price!=null?(' \u00b7 vencedor R$ '+fR(+sn.winner_price)):'')+(sn.comp_status?(' \u00b7 '+sn.comp_status):'')+' \u2192 '
               +((rw&&rw.ok)?('margem no ptw **'+(rw.margemPct*100).toFixed(1)+'%** \u00b7 '+(rw.margemPct>=0.10?'LIBERADO':'NEGADO \u2014 abaixo do piso')+' (frete '+this._freteOrigemLabel(rw)+')'):('sem c\u00e1lculo \u2014 '+((rw&&rw.reason)||'dado incompleto')))+'\n'; } }
@@ -7792,7 +7808,7 @@ const ecomAlvo={
         +'## Publicações ativas (quadro de anúncios)\n'
         +'| MLB | Código | Título | Preço anunciado | Dias no ar | Vendas |\n|---|---|---|---|---|---|\n'
         +(linhas||'| (nenhum anúncio cadastrado) | | | | | |')+'\n\n'
-        +'> Cruze por **MLB**: a margem de cada anúncio está no bloco "Controle de Anúncios" abaixo — mesma conta da tela, sobre o preço praticado; ⚠ REGISTRO ≠ ML = não usar a margem até corrigir. Visitas e status de competição vêm do dossiê (ecom_vw_dossie), capturado automaticamente às 04h50/14h50 — cole a query padrão do comando geral.\n\n'
+        +'> Cruze por **MLB**: a margem de cada anúncio está no bloco "Controle de Anúncios" abaixo — mesma conta da tela, sobre o preço praticado; ⚠ REGISTRO ≠ ML = não usar a margem até corrigir. Concorrência: ecom_vw_referencia_comercial_v1, com qualidade e data por MLB. Dados ANTIGA/INDISPONIVEL não autorizam ajustes. Métricas independentes de visitas e vendas mantidas.\n\n'
         +(this._radarMd||'')
         +'---\n\n'+cenario;
       const blob=new Blob([pacote],{type:'text/markdown;charset=utf-8'});
@@ -8034,31 +8050,28 @@ const ecomAlvo={
 
   async renderIntegridade(anns,prodMap,el){
     if(!el) return;
-    el.innerHTML='<div class="atv-integ n">verificando integridade contra o último lote…</div>';
+    el.innerHTML='<div class="atv-integ n">verificando referências comerciais…</div>';
     try{
-      const s1=await sb.from('ecom_mercado_snapshot').select('lote,capturado_em').order('capturado_em',{ascending:false}).limit(1);
-      if(s1.error||!s1.data||!s1.data[0]){ el.innerHTML='<div class="atv-integ a">⚠ Sem lote de snapshot — integridade não verificável (checar cron 04h50/14h50).</div>'; return; }
-      const quando=new Date(s1.data[0].capturado_em).toLocaleString('pt-BR');
-      const s2=await sb.from('ecom_mercado_snapshot').select('anuncio_mlb,produto_codigo,preco,status_ml,titulo,visitas').eq('lote',s1.data[0].lote);
-      if(s2.error) throw s2.error;
-      const byMlb={}; (anns||[]).forEach(a=>{ byMlb[String(a.anuncio_mlb||'')]=a; });
-      const zumbi=[],diverg=[];
-      (s2.data||[]).forEach(r=>{
-        if(String(r.status_ml)!=='active') return;
-        const mlb=String(r.anuncio_mlb||''); const an=byMlb[mlb];
-        const cod=String(r.produto_codigo==null?'':r.produto_codigo).trim().toUpperCase();
-        if(!an||(cod&&!prodMap[cod])){ zumbi.push({mlb,titulo:r.titulo||'',visitas:r.visitas}); return; }
-        const pSnap=r.preco!=null?+r.preco:null;
-        if(pSnap!=null){ const okC=Math.abs(pSnap-(+an.preco||0))<0.011; const okP=an.preco_promocao!=null&&Math.abs(pSnap-(+an.preco_promocao))<0.011;
-          if(!okC&&!okP) diverg.push({mlb,pSnap}); }
+      const rows=await this.carregarReferenciasComerciais();
+      if(rows===null) throw new Error('Consulta validada indisponível');
+      const ea=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const byMlb={}; (anns||[]).filter(a=>!a.pausado).forEach(a=>{byMlb[this._normMlb(a.anuncio_mlb)]=a;});
+      const cont={ATUAL:0,ANTIGA:0,INDISPONIVEL:0}; const diverg=[], zumbi=[];
+      Object.values(byMlb).forEach(an=>{
+        const r=this.snapAtual[this._normMlb(an.anuncio_mlb)],q=this._refQualidade(r);cont[q]++;
+        if(q!=='ATUAL') return;
+        const cod=String(an.produto_codigo||'').trim().toUpperCase();
+        if(cod&&!prodMap[cod]) zumbi.push(an.anuncio_mlb);
+        const p=r.preco==null?null:+r.preco;
+        if(p!=null&&Math.abs(p-(+an.preco||0))>=0.011&&(an.preco_promocao==null||Math.abs(p-(+an.preco_promocao))>=0.011)) diverg.push({mlb:an.anuncio_mlb,p});
       });
-      if(!zumbi.length&&!diverg.length){ el.innerHTML='<div class="atv-integ v">✓ Integridade OK · lote de '+quando+' · sem ZUMBI-2, sem divergência publicado × registro.</div>'; return; }
-      const fR=v=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-      let h='';
-      if(zumbi.length) h+='<div class="atv-integ r">✕ ZUMBI-2 ('+zumbi.length+') — ativo no ML sem cadastro/produto vivo. ORDEM: exclusão via Alexia, mais visitas primeiro: '+zumbi.sort((a,b)=>(b.visitas||0)-(a.visitas||0)).map(z=>'#'+z.mlb).join(' · ')+'</div>';
-      if(diverg.length) h+='<div class="atv-integ a">⚠ Divergência publicado × registro ('+diverg.length+'): '+diverg.map(d=>'#'+d.mlb+' publicado R$ '+fR(d.pSnap)).join(' · ')+' — corrigir registro no Controle.</div>';
-      el.innerHTML=h+'<div class="atv-integ n">lote de '+quando+'</div>';
-    }catch(e){ el.innerHTML='<div class="atv-integ a">⚠ Integridade não verificável: '+String(e.message||e)+'</div>'; }
+      let h='<div class="atv-integ '+(cont.ANTIGA||cont.INDISPONIVEL?'a':'v')+'">Referências comerciais · '+cont.ATUAL+' atuais · '+cont.ANTIGA+' antigas · '+cont.INDISPONIVEL+' indisponíveis. '+(cont.ANTIGA||cont.INDISPONIVEL?'Dados não atuais não confirmam divergência ou saída do ML.':'Referências atuais disponíveis.')+'</div>';
+      if(diverg.length) h+='<div class="atv-integ a">⚠ Divergências confirmadas na referência atual: '+diverg.map(d=>'#'+ea(d.mlb)+' R$ '+d.p.toLocaleString('pt-BR',{minimumFractionDigits:2})).join(' · ')+' — conferir antes de corrigir.</div>';
+      if(zumbi.length) h+='<div class="atv-integ a">⚠ Produto ausente no catálogo local: '+zumbi.map(ea).join(' · ')+' — verificar cadastro.</div>';
+      if(!this._syncRecente()) h+='<div class="atv-integ n">Órfãos ML: sem varredura completa recente; não é possível confirmar ausência.</div>';
+      else { const orfaos=this._orfaosVivos(); h+='<div class="atv-integ n">Órfãos ML: '+(orfaos===null?'indisponível':orfaos.length+' na varredura recente')+'</div>'; }
+      el.innerHTML=h;
+    }catch(e){ el.innerHTML='<div class="atv-integ a">⚠ Integridade não verificável. Consulte os registros de sincronização.</div>'; }
   },
   async importarIndividual(mlb){
     const ta=this._g('atv-ta-'+mlb), msg=this._g('atv-msg-'+mlb);
@@ -8120,21 +8133,21 @@ const ecomAlvo={
     let h='<div class="al-header">'
       +'<div class="al-header-l">'
         +'<h3 class="al-htitle">Análise Comercial</h3>'
-        +'<span class="al-hsub">atualização · '+ea(this.snapQuando||'—')+'</span>'
+        +'<span class="al-hsub">referência mais recente · '+ea(this.snapQuando||'—')+'</span>'
       +'</div>'
       +'<span class="al-hcount">'+nA+' anúncio'+(nA===1?'':'s')+' ativo'+(nA===1?'':'s')+'</span>'
       +'</div>';
-    if(!temLote) h+='<div style="margin-bottom:10px;padding:8px 12px;border:1px solid var(--ered);border-radius:9px;color:var(--ered);font-size:12.5px"><b>Snapshot ilegível</b> — verificação de preços e ZUMBI-2 automática CEGAS nesta rodada. Checar cron/permissão antes de decidir.</div>';
+    if(!temLote) h+='<div class="atv-integ a">Referências indisponíveis — não confirmar preços nem posição de mercado.</div>'; else {const qs=ativosReg.map(a=>this._refQualidade(snap[this._normMlb(a.anuncio_mlb)]));h+='<div class="atv-integ '+(qs.some(q=>q!=='ATUAL')?'a':'v')+'">'+qs.filter(q=>q==='ATUAL').length+' atuais · '+qs.filter(q=>q==='ANTIGA').length+' antigas · '+qs.filter(q=>q==='INDISPONIVEL').length+' indisponíveis</div>';}
     head.innerHTML=h;
     const clsCor={o:'var(--eemerald)',a:'var(--eamber)',c:'var(--ered)'};
     // ---- Quadrante 1 · ATIVOS ----
     const rowsAtv=ativosReg.map(a=>{ const cod=norm(a.produto_codigo); const mlbN=this._normMlb(a.anuncio_mlb);
       const sn=snap[mlbN]||null; const x=anByCod[cod]||null; const sug=this.resultados[mlbN]||null;
-      const precoPub=(sn&&sn.preco!=null)?+sn.preco:null; const precoMl=(a.preco!=null)?+a.preco:null;
+      const qualidade=this._refQualidade(sn); const precoPub=(qualidade==='ATUAL'&&sn.preco!=null)?+sn.preco:null; const precoMl=(a.preco!=null)?+a.preco:null;
       const precoSim=(catPrecoN[cod]!=null)?+catPrecoN[cod]:null;
-      const marg=margemNoPreco(cod,(precoPub!=null?precoPub:precoMl),a);
-      const diverge=(precoPub!=null&&precoMl!=null&&Math.abs(precoPub-precoMl)>=0.005);
-      return {a,cod,mlbN,x,sug,precoPub,precoMl,precoSim,marg,diverge,noLote:!!sn,ind:(x&&x.indice!=null)?+x.indice:null};
+      const marg=margemNoPreco(cod,(precoPub!=null?precoPub:(a.preco_promocao!=null?+a.preco_promocao:precoMl)),a);
+      const diverge=(precoPub!=null&&precoMl!=null&&Math.abs(precoPub-precoMl)>=0.005&&(a.preco_promocao==null||Math.abs(precoPub-+a.preco_promocao)>=0.005));
+      return {a,cod,mlbN,x,sug,precoPub,precoMl,precoSim,marg,diverge,qualidade,refData:this._refData(sn),noLote:qualidade==='ATUAL',ind:(x&&x.indice!=null)?+x.indice:null};
     }).sort((p1,p2)=>(((p2.ind==null?-1e9:p2.ind)-(p1.ind==null?-1e9:p1.ind)))||String(p1.cod).localeCompare(String(p2.cod)));
     let html='';
     html+='<div style="margin-bottom:18px">'
@@ -8160,10 +8173,11 @@ const ecomAlvo={
         let mlCell;
         if(r.precoMl==null) mlCell='<span style="color:var(--emuted2)" title="sem preço registrado">—</span>';
         else if(r.diverge) mlCell='<span style="color:var(--eamber);font-weight:700" title="registro '+fR(r.precoMl)+' ≠ publicado '+(r.precoPub!=null?fR(r.precoPub):'?')+' — sugestão CORRIGIR REGISTRO no Controle">'+fR(r.precoMl)+' ⚠</span>';
-        else mlCell='<span style="color:var(--etxt);font-weight:600"'+(r.noLote?'':' title="fora do lote atual — ver rodapé"')+'>'+fR(r.precoMl)+'</span>';
+        else mlCell='<span style="color:var(--etxt);font-weight:600"'+(r.noLote?'':' title="referência não atual; preço cadastrado"')+'>'+fR(r.precoMl)+'</span>';
         // Sugestão numa linha só: descrição · explicação (vai até o fim; reticências no excesso; completo no tooltip)
         let l1='', l2='', c1='var(--emuted2)';
-        if(r.diverge){ c1='var(--eamber)'; l1='Corrigir registro no Controle'; l2='publicado '+fR(r.precoPub)+' ≠ registrado '+fR(r.precoMl)+' — alinhar o registro ao ML'; }
+        if(r.qualidade!=='ATUAL'){ c1='var(--eamber)'; l1=r.qualidade==='ANTIGA'?'Referência antiga':'Referência indisponível'; l2=r.refData+' — confirmar antes de decidir; sugestões anteriores não validadas.'; }
+        else if(r.diverge){ c1='var(--eamber)'; l1='Corrigir registro no Controle'; l2='publicado '+fR(r.precoPub)+' ≠ registrado '+fR(r.precoMl)+' — alinhar o registro ao ML'; }
         else if(r.sug && String(r.sug.acao||'')!=='CORRIGIR REGISTRO'){ c1=clsCor[r.sug.cls]||'var(--emuted)'; l1=r.sug.acao||r.sug.veredito||r.sug.texto||''; l2=r.sug.diagnostico||(r.x&&r.x.observacao)||''; }
         else if(r.x&&r.x.observacao){ c1='var(--emuted)'; l1=r.x.observacao; l2=(r.x.gatilho?'revisa se: '+r.x.gatilho:'')+(r.x.risco?(r.x.gatilho?' · ':'')+r.x.risco:''); }
         const full=[l1,l2].filter(Boolean).join(' · ');
@@ -8240,19 +8254,19 @@ const ecomAlvo={
         +pausReg.map(a=>{ const k=this._normMlb(a.anuncio_mlb); const sn=snap[k]||null;
           const aindaAtivo=temLote&&sn&&String(sn.status_ml)==='active';
           const desde=a.pausado_em?(' · desde '+new Date(a.pausado_em).toLocaleDateString('pt-BR')):'';
-          const fecho=aindaAtivo?' <b style="color:var(--eamber)">⚠ ainda ATIVO no lote — pausa não executada no ML</b>':(temLote?' <span style="color:var(--emuted2)">✓ fora do lote</span>':'');
+          const fecho=' <span style="color:var(--emuted2)">pausa no cadastro; situação ML não confirmada por esta view</span>';
           return ea(a.produto_codigo||'—')+' · MLB'+ea(k)+desde+fecho; }).join('<br>')
         +'</div></div>';
     }
     // ---- RODAPÉ · integridade (ZUMBI-2 e faltantes) ----
     const faltamBanco=[]; Object.keys(snap).forEach(k=>{ const sn=snap[k]; if(String(sn.status_ml)==='active' && !regMlbs.has(k) && !pausMlbs.has(k)) faltamBanco.push(sn); });
     faltamBanco.sort((a,b)=>((+b.visitas||0)-(+a.visitas||0)));
-    const faltamMl=temLote?ativosReg.filter(a=>!this.loteAtualMlbs.has(this._normMlb(a.anuncio_mlb))):[];
+    const faltamMl=temLote?ativosReg.filter(a=>this._refQualidade(snap[this._normMlb(a.anuncio_mlb)])==='INDISPONIVEL'):[];
     if(faltamBanco.length||faltamMl.length){
       html+='<div style="margin-top:6px;border-top:1px dashed var(--eborder);padding-top:12px">'
         +'<div style="font-size:11px;color:var(--emuted2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Integridade do quadro — pendências ao final da rodada</div>';
       if(faltamBanco.length) html+='<div style="margin-bottom:10px;padding:8px 12px;border:1px solid var(--ered);border-radius:9px;font-size:12.5px"><b style="color:var(--ered)">⚠ ZUMBI-2 · '+faltamBanco.length+' anúncio(s) ATIVO(s) no ML sem cadastro</b> — exclusão via Alexia (mais visitas primeiro):<div style="margin-top:4px;font-family:var(--emono);font-size:11.5px;color:var(--emuted)">'+faltamBanco.slice(0,10).map(z=>'MLB'+ea(z.anuncio_mlb)+' · '+ea(String(z.titulo||'—').slice(0,60))+' · '+(z.visitas!=null?z.visitas+' vis.':'—')).join('<br>')+(faltamBanco.length>10?'<br>… +'+(faltamBanco.length-10)+' anúncio(s)':'')+'</div></div>';
-      if(faltamMl.length) html+='<div style="margin-bottom:4px;padding:8px 12px;border:1px solid var(--eamber);border-radius:9px;font-size:12.5px"><b style="color:var(--eamber)">Faltante no ML · '+faltamMl.length+' cadastro(s) ativo(s) sem anúncio no lote</b> — apagado/pausado? Fecho de ciclo ou anomalia:<div style="margin-top:4px;font-family:var(--emono);font-size:11.5px;color:var(--emuted)">'+faltamMl.slice(0,10).map(a=>ea(a.produto_codigo||'—')+' · MLB'+ea(a.anuncio_mlb)).join('<br>')+(faltamMl.length>10?'<br>… +'+(faltamMl.length-10):'')+'</div></div>';
+      if(faltamMl.length) html+='<div style="margin-bottom:4px;padding:8px 12px;border:1px solid var(--eamber);border-radius:9px;font-size:12.5px"><b style="color:var(--eamber)">Sem referência válida · '+faltamMl.length+' cadastro(s) ativo(s) sem captura válida</b> — não comprova pausa ou encerramento no ML:<div style="margin-top:4px;font-family:var(--emono);font-size:11.5px;color:var(--emuted)">'+faltamMl.slice(0,10).map(a=>ea(a.produto_codigo||'—')+' · MLB'+ea(a.anuncio_mlb)).join('<br>')+(faltamMl.length>10?'<br>… +'+(faltamMl.length-10):'')+'</div></div>';
       html+='</div>';
     }
     body.innerHTML=html;
