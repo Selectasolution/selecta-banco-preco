@@ -1,3 +1,4 @@
+<!-- CANDIDATO CORR-PREC-01 | NÃO PUBLICAR: homologação isolada; parametrização persistente e registro versionado dependem de implantação posterior. -->
 <!-- BUILD 2026-12-06-CAT-SIM02 | Corrige inicializacao do Simulador Produto: categorias imediatas (cadastro + comissoes SQL), consultas independentes, recarga manual, numeros pt-BR, erros visiveis, sem gravacao nem alteracao dos motores. -->
 <!-- BUILD 2026-12-06-CAT-SIM01 | Catalogo: filtro de Marca por valores reais cadastrados, combinado com Codigo/Categoria; Simulador Produto isolado sem gravacao, reutiliza motores ML/Shopee, PTAX atual, comissao banco por categoria, tabela de frete, provisoes e piso 10%. Sem SQL/Edge ou alteracao historica. -->
 <!-- BUILD 2026-12-05-ARQ01 | ML/Shopee: Controle de anúncios mostra só ativos/pausados; encerrados continuam intactos nas tabelas, alterações e vendas; export operacional ML segue ativos; sem SQL/Edge/fórmulas. -->
@@ -78,6 +79,7 @@
 <!-- BUILD 2026-08-26-L | selecta-banco-preco | HOTFIX PARSE (Igor 28/08: 'nao entra', botao Entrar nao reage): no 26-K, a chave que fechava o bloco else do laco 'Conferir com o Controle' ficou DENTRO do comentario adicionado na mesma linha (} // BUILD 26-K ... } // BUILD 26-I) — SyntaxError no modulo inteiro, login nunca era ligado (mesmo mecanismo do 23-B). O node --check nao pegou; o teste que pegou foi EXECUTAR o arquivo em jsdom com Supabase simulado — passa a ser o teste obrigatorio antes de entregar. Nenhuma outra mudanca. Base: 2026-08-26-K (md5 995c6d3c40257e2670caff09ea7970ba) -->
 <!-- BUILD 2026-08-26-K | selecta-banco-preco | REGUA DE PROMOCAO: ESTORNO DE CAMPANHA ML + ALERTA NA ANALISE COMERCIAL (Igor 28/08, sobre 26-J): mecanismo provado com print do ML (RTR-0009 05/08: tarifa 13% = 21,74, estorno 'reducao por campanha' 8,80, liquida 12,94) — em campanha comercial o ML devolve a parcela dele do desconto como reducao da tarifa. (1) SQL 10: ecom_anuncios.promo_ml_pct (parcela do desconto paga pelo ML, %) + promo_ml_analisado_em; trigger zera ambos quando preco_promocao muda (campanha nova = analise nova). Preenchimento SO por SQL do Igor — sem campo para a Alexia, sem auto-preenchimento (decisao Igor 28/08). (2) _simMargem ganha 5o parametro estorno (R$): margem += estorno; _estornoPromo(an,cheio,promo) = (cheio-promo) x pct/100, valido SO se a promocao avaliada e a gravada e pct nao NULL; NULL = 0 = regua de hoje (conservadora). (3) Editar: linha da promocao usa o estorno do anuncio gravado; popover ganha 'estorno ML (campanha) - R$ X' quando > 0. (4) Analise Comercial (tela do Igor): promocao vigente com promo_ml_pct NULL ganha marca ambar 'campanha' na coluna Margem + contador 'N campanha(s) a analisar' no cabecalho; analisada mostra '↺ N%' discreto. Conferir com o Controle usa o mesmo estorno. Controle (Alexia) INTOCADO. (5) Fila antiga do 26-K: rotulo 'herda do anuncio' removido (so Premium/Classico); lucroPedido usa FIXOS.IMPOSTO/COLCHAO em vez de 0.04/0.06. Termometro/Painel/Por mes/lucro previsto sem mudanca de matematica (ja usam comissao_valor liquida da ml-orders). Base: 2026-08-26-J (md5 0162497208848b813fd0bf816ef36e1b) -->
 <!-- BUILD 2026-08-26-J | selecta-banco-preco | SEMAFORO SO LE A VARREDURA COMPLETA (bug achado no teste da v4.4, Igor 27/08 sobre 26-I): o Historico lia o ULTIMO ecom_sync_run de qualquer modo. O job 2 (modo=full, 2x/dia) varre 25 anuncios por execucao (limit padrao) e grava divergentes so desses — os outros 28 viravam VERDE FALSO ate o sync das 30 min reescrever (duas janelas de ate 30 min por dia, e o mesmo acontecia em qualquer invocacao manual em modo=full). Agora a consulta filtra modo=sync, que e o unico que pagina TODOS os ativos. O full segue intacto (Radar, ecom_mercado_snapshot) — so deixou de ser fonte do semaforo. Uma linha alterada. Base: 2026-08-26-I -->
+<!-- SELECTA INDEX FINAL RC2 | 2026-12-09 | preserva estimativa comercial sinalizada mesmo sem versao completa -->
 <!-- BUILD 2026-08-26-I | selecta-banco-preco | PROMOCAO HERDA O TIPO DO ANUNCIO + TIPO NA REGUA + BUG DA COLUNA MARGEM (auditoria Igor 27/08 sobre 26-H, caso RTR-0014: ML Premium, promocao avaliada como Classico = 12,9% LIBERADO; em Premium = 8,4% NEGADO; venda real 10,27%): (1) DOUTRINA: no ML nao existe tipo por promocao — promocao herda tipo_anuncio. Editar: select Tipo da linha de promocao SAI (vista "Premium · herda do anuncio", acompanha o Tipo de cima); renderSim, gate, baseline e gravacao usam o tipo do anuncio; tipo_promocao gravado = tipo_anuncio (coluna fica, sem logica propria). Analise e "Conferir com o Controle" idem. (2) REGUA: faixa vermelha aceita item TIPO da varredura (ml-market v4.4 le listing_type_id: gold_pro=Premium, gold_special=Classico) — "tipo de anuncio: no ML Premium · no app Classico · corrija pelo Editar". (3) BUG 26-G/26-H: Analise lia r.pct de _simMargem, que devolve margemPct (fracao) — coluna Margem mostrava "—" e a auditoria dava "sem calculo" em tudo; agora margemPct*100. SQL 08 (tipo_promocao=tipo_anuncio nos 11 divergentes) e ml-market v4.4 acompanham. Base: 2026-08-26-H -->
 <!-- BUILD 2026-08-26-H | selecta-banco-preco | AUDITORIA ANALISE x CONTROLE (Igor 26/08 sobre 26-G): botao "Conferir com o Controle" na Analise. Para CADA anuncio recalcula a margem pelo caminho do Editar do Controle (mesmas regras do gate _simAvalGate: produto no catalogo, preco>0, custo NF>0, peso; vigencia: promocao preenchida governa; promocao >= preco = invalida) e compara com a celula da tabela. Resultado na linha abaixo do cabecalho: total · iguais · divergentes (lista codigo/MLB/valores) · sem calculo (com o motivo). Nada e gravado. Base: 2026-08-26-G -->
 <!-- BUILD 2026-08-26-G | selecta-banco-preco | MARGEM DA ANALISE = MARGEM DO CONTROLE (Igor 26/08 sobre 26-F): a coluna Margem da Analise Comercial usava _mlMirror (simulador com o colchao devolvido — e devolvido sobre o CUSTO, base errada desde o 21-A que pos o colchao sobre a venda). Agora chama _simMargem com a mesma reputacao do formulario (ecom.reputacao||verde): o numero e identico ao "Margem Liquida" do Editar. Ex.: RTR-0027 a 589,90 = 18,6% nas duas telas (antes 21,6% vs 18,6%). _mlMirror fica no codigo sem uso. Base: 2026-08-26-F -->
@@ -168,6 +170,7 @@
 <!-- BUILD 2026-07-13-A | selecta-banco-preco | PAUSAR/REATIVAR NO CONTROLE (decisão Igor 13/07 — origem: falsos ZUMBI-2 de 12–13/07 causados por Remover apagar o vínculo anúncio×produto): (1) Colunas pausado/pausado_em em ecom_anuncios (SQL aplicado 13/07). (2) Controle: botão Pausar (vira Reativar quando pausado), linha sem cor + badge PAUSADO ao fim da fila, contador separa ativos × pausados, ação logada em ecom_anuncio_alteracao — rito: ML PRIMEIRO, registro depois. (3) Análise Comercial: pausados saem do quadrante ATIVOS, da sugestão automática de divergência e do ZUMBI-2 automático; ganham seção própria ao fim com cruzamento novo: pausado × ativo no lote = ⚠ pausa não executada no ML · fora do lote = fecho ✓. (4) Fix: célula Veredito (quadrante Novos) com overflow oculto — texto não invade mais a coluna Margem. | base: 2026-07-12-B -->
 <!-- BUILD 2026-07-12-B | selecta-banco-preco | RÉGUA 10% + COLCHÃO 6% (decisão Igor 12/07 — fim do dropship Foz, saída NE/Teresina, capital caro): (1) Piso operacional 12%→10% em TODO o app: veredito do Simulador (≥10% Priorizar/verde · >0 e <10% Analisar/amarelo · ≤0 Excluir/vermelho — prejuízo nunca amarelo, guarda mantida), cores da tabela e do formulário, bloqueio LIBERADO/NEGADO do Controle da Alexia (pct>=10) e mensagem de gravação bloqueada, cores/abaixoPiso da Análise Comercial e da Estratégia. (2) Colchão default 3%→6%: input do Simulador, fallback do calc espelhado, preview de venda (0.06) e rótulos (rótulo de registro salvo virou genérico — vendas antigas foram gravadas a 3%). (3) Comando embutido v1.9 com a régua nova e supersessão declarada. PENDÊNCIA SQL (NÃO aplicada aqui): ecom_fn_margem_alvo (passa_piso) e colchao_valor server-side podem manter 12%/3% — diagnóstico a rodar no SQL Editor antes do patch. | base: -A (477017b) -->
 <!DOCTYPE html>
+<!-- INDEX-FINAL RC1 | 2026-12-09 | CANDIDATO NÃO PUBLICADO. -->
 <!-- CORR-ML-SYNC-02B | 2026-12-06 | Referências comerciais validadas por MLB; sem alteração no banco ou motor de margens. -->
 <!-- SELECTA FIS03 | provisao comercial 7,50% | 2026-11-14 | somente PRECIFICACAO futura | SEM alteracao fiscal historica ou Supabase -->
 <html lang="pt-BR">
@@ -1074,6 +1077,7 @@
           <div class="efield"><label>Custo (US$) *</label><input class="ainput mono" id="sp-custo" type="text" inputmode="decimal" placeholder="Ex.: 40.00"></div>
           <div class="efield"><label>Preço venda (R$) *</label><input class="ainput mono" id="sp-preco" type="text" inputmode="decimal" placeholder="Ex.: 399.00"></div>
           <div class="efield"><label>Peso envio (g) *</label><input class="ainput mono" id="sp-peso" type="text" inputmode="numeric" placeholder="Ex.: 850"></div>
+          <div class="efield" id="sp-frete-wrap" style="display:none"><label>Frete diferencial previsto (R$)</label><input class="ainput mono" id="sp-frete" type="text" inputmode="decimal" value="0" placeholder="0 = cenário sem frete adicional"></div>
           <div class="efield" id="sp-camp-wrap" style="display:none"><label>Campanha destaque</label><label class="sp-check"><input type="checkbox" id="sp-camp"> Aplicar +2,5 p.p. na tarifa Shopee</label></div>
         </div>
         <div class="sp-summary" id="sp-summary" aria-live="polite"><span class="sp-muted">Preencha categoria, custo, preço e peso para simular.</span></div>
@@ -2570,7 +2574,7 @@
             <div class="efield"><label>Frete seu (R$)</label><input class="vinput mono" id="fn-fre" type="number" step="0.01" value="0"></div>
           </div>
           <div class="vrow">
-            <div class="efield"><label>Ônus do frete</label><select class="vinput mono" id="fn-onus"><option value="vendedor">vendedor (você pagou)</option><option value="comprador">comprador</option></select></div>
+            <div class="efield"><label>Ônus do frete</label><select class="vinput mono" id="fn-onus"><option value="">A confirmar</option><option value="vendedor">vendedor (você pagou)</option><option value="comprador">comprador</option></select></div>
             <div class="efield"><label>Custo do fornecedor un. (R$)</label><input class="vinput mono" id="fn-cus" type="number" step="0.01" placeholder="nota do fornecedor"></div>
           </div>
           <div id="fn-ledger" style="margin:6px 0 12px"></div>
@@ -2760,9 +2764,9 @@
       <details id="ecom-param-details">
       <summary style="cursor:pointer;list-style:none;user-select:none"><h3 style="display:inline;margin:0">Parâmetros comerciais <span style="font-weight:400;font-size:11px;color:var(--emuted2)">· clique para abrir</span> <span id="ecom-mp-status-mini" style="font-weight:600;font-size:10.5px;color:var(--eemerald)">· MP 5,00% fixo</span></h3></summary>
       <div class="param-grid" style="margin-top:12px">
-        <div class="efield"><label title="Fallback: usado apenas quando a categoria não tem alíquota própria em ecom_categoria_comissao">Comissão Clássico (fallback) · % da venda</label><div class="field-row"><input class="num" id="ecom-com-classico" type="number" step="0.5" value="13"><span class="unit">%</span></div></div>
-        <div class="efield"><label title="Fallback: usado apenas quando a categoria não tem alíquota própria em ecom_categoria_comissao">Comissão Premium (fallback) · % da venda</label><div class="field-row"><input class="num" id="ecom-com-premium" type="number" step="0.5" value="17"><span class="unit">%</span></div></div>
-        <div class="efield"><label title="Provisão comercial de segurança para precificação futura; não é alíquota PGDAS-D homologada nem altera vendas já gravadas.">Provisão tributária para preços (%)</label><div class="field-row"><input class="num" id="ecom-imp" type="number" min="7.50" step="0.01" value="7.50" title="Mínimo comercial de 7,50%; aumento permitido quando necessário"><span class="unit">%</span></div></div>
+        <div class="efield"><label title="Referência legada; falta de categoria bloqueia a margem">Comissão Clássico (referência legada) · % da venda</label><div class="field-row"><input class="num" id="ecom-com-classico" readonly type="number" step="0.5" value="13"><span class="unit">%</span></div></div>
+        <div class="efield"><label title="Referência legada; falta de categoria bloqueia a margem">Comissão Premium (referência legada) · % da venda</label><div class="field-row"><input class="num" id="ecom-com-premium" readonly type="number" step="0.5" value="17"><span class="unit">%</span></div></div>
+        <div class="efield"><label title="Provisão comercial de segurança para precificação futura; não é alíquota PGDAS-D homologada nem altera vendas já gravadas.">Provisão tributária para preços (%)</label><div class="field-row"><input class="num" id="ecom-imp" type="number" min="7.50" step="0.01" value="7.50" readonly aria-readonly="true" title="Provisão comercial fixa de 7,50%; não é imposto efetivo"><span class="unit">%</span></div></div>
         <div class="efield"><label>Outros custos · % da venda</label><div class="field-row"><input class="num" id="ecom-outros" type="number" step="0.5" value="0"><span class="unit">%</span></div></div>
         <!-- COM03/FIN04: id preservado para compatibilidade do motor antigo; reserva excluida da precificacao e sem opcao visual no app. -->
         <input id="ecom-colchao" type="hidden" value="0">
@@ -3520,6 +3524,7 @@ function showLoginError(msg) {
 }
 
 async function logout() {
+  if(typeof selectaIndex!=='undefined')selectaIndex.clear();
   if(typeof finMacro!=='undefined') finMacro.limpar();
   await sb.auth.signOut();
   state.user = null;
@@ -4420,6 +4425,26 @@ const selectaMP = Object.freeze({
   }
 });
 const SELECTA_TAXA_PRECIFICACAO = Object.freeze({ percentual:7.50, fracao:0.0750, vigenteDesde:"2026-11-14", provisoria:true });
+// CORR-PREC-01: centavos por componente; política comercial, não apuração fiscal.
+const selectaPrec = Object.freeze({
+  versao:'PREC-2026-12-09-C1',
+  num(v){ if(v==null||String(v).trim()==='') return null; const n=Number(v); return Number.isFinite(n)?n:null; },
+  r2(v){ if(!Number.isFinite(v)) return NaN; return Math.sign(v)*Math.round((Math.abs(v)+1e-10)*100)/100; },
+  pct(base,pct){ return this.r2(base*pct/100); },
+  afiliado(preco,margem,pct){
+    if(this.num(preco)==null||this.num(margem)==null||this.num(pct)==null||!(preco>0&&pct>0&&pct<=100)) return null;
+    const custo=this.pct(preco,pct), lucro=this.r2(Number(margem)-custo);
+    return {custo,lucro,margemPct:lucro/preco};
+  },
+  ml({preco,custo,comissao,fixa,frete,estorno=0,outros=0}){
+    const vals=[preco,custo,comissao,fixa,frete,estorno,outros];
+    if(vals.some(v=>this.num(v)==null||Number(v)<0)||!(preco>0&&custo>0)||estorno>comissao+fixa) return null;
+    const [P,C,T,F,L,E,O]=vals.map(v=>this.r2(Number(v)));
+    const liq=this.r2(P-T-F-L+E), mp=this.pct(Math.max(0,liq),5), imp=this.pct(P,7.5);
+    const lucro=this.r2(liq-C-O-mp-imp);
+    return {lucro,imposto:imp,antecipacao:mp,reserva:0,liquidoMlPrevisto:Math.max(0,liq),liquidoAntesMp:liq,comissao:T,fixa:F,frete:L,estorno:E,outros:O};
+  }
+});
 const SELECTA_SEM_COLCHAO_DESDE = '2026-11-15'; // fronteira comercial, nao altera registros historicos
 const ecom = {
   PESOS: [['ate300','≤300g'],['f301_500','301–500g'],['f501_1000','501g–1kg'],['f1001_2000','1–2kg']],
@@ -4432,11 +4457,11 @@ const ecom = {
     [9000,11000,'9–11 kg']
   ],
   itens: [], freteTbl: [], comMap: {}, loaded:false, wired:false,
-  reputacao:'verde', modalidade:'flex', editId:null, fCod:'', fCat:'', fMarca:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
+  reputacao:null, modalidade:'flex', editId:null, fCod:'', fCat:'', fMarca:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
 
   _g(id){ return document.getElementById(id); },
   _n(id){ const v=parseFloat(this._g(id).value); return isNaN(v)?0:v; },
-  impostoPrecificacaoPct(){ const el=this._g('ecom-imp'); const v=el?parseFloat(el.value):NaN; return Number.isFinite(v)?Math.max(SELECTA_TAXA_PRECIFICACAO.percentual,v):SELECTA_TAXA_PRECIFICACAO.percentual; },
+  impostoPrecificacaoPct(){ return SELECTA_TAXA_PRECIFICACAO.percentual; },
   fmt(v){ return Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); },
   fmtPct(v){ return Number(v).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'; },
   pesoLabel(c){ const f=this.PESOS.find(p=>p[0]===c); return f?f[1]:c; },
@@ -4479,7 +4504,7 @@ const ecom = {
     const d=await sb.from('ecom_kit_componentes').delete().eq('kit_codigo',cod); if(d.error) throw d.error;
     if(linhas.length){ const ins=await sb.from('ecom_kit_componentes').insert(linhas); if(ins.error) throw ins.error; } },
   // ===== fim KIT =====
-  repLabel(r){ return r==='verde'?'Verde':(r==='amarela'?'Amarela':'Laranja/Vermelha'); },
+  repLabel(r){ return r==='verde'?'Verde':r==='amarela'?'Amarela':r==='vermelha'?'Laranja/Vermelha':'Não declarada'; },
   familia(p){ return ((p||'').trim().split(/\s+/)[0]||'').toUpperCase(); },
 
   params(){ return { comC:this._n('ecom-com-classico'), comP:this._n('ecom-com-premium'),
@@ -4513,7 +4538,7 @@ const ecom = {
     const row=tbl.find(r=>pesoG>=r.peso_min_g && pesoG<r.peso_max_g
       && preco>=+r.preco_min && (r.preco_max==null || preco<=+r.preco_max));
     if(!row) return null;
-    let val=+row.valor;
+    let val=selectaPrec.num(row.valor); if(val==null||val<0) return null;
     // Teto: produtos <R$19 pagam no máximo metade do preço
     if(preco<19 && val>preco/2) val=preco/2;
     return {valor:val, obs:row.observacao||null};
@@ -4536,7 +4561,7 @@ const ecom = {
     this.buildFreteRef(); this.updateCtx(); this.usdPreview(); this.render();
   },
   async loadFreteTbl(){ try{ const r=await sb.from('ecom_frete_tbl').select('reputacao,peso_min_g,peso_max_g,preco_min,preco_max,valor,observacao'); if(r.error) throw r.error;
-      this.freteTbl=(r.data||[]).map(x=>({reputacao:x.reputacao,peso_min_g:+x.peso_min_g,peso_max_g:+x.peso_max_g,preco_min:+x.preco_min,preco_max:x.preco_max==null?null:+x.preco_max,valor:+x.valor,observacao:x.observacao})); }
+      this.freteTbl=(r.data||[]).map(x=>({reputacao:x.reputacao,peso_min_g:+x.peso_min_g,peso_max_g:+x.peso_max_g,preco_min:+x.preco_min,preco_max:x.preco_max==null?null:+x.preco_max,valor:x.valor==null?null:+x.valor,observacao:x.observacao})); }
     catch(e){ console.warn('ecom_frete_tbl load:',e.message); this.freteTbl=[]; } },
   async loadComissoes(){ try{ const r=await sb.from('ecom_categoria_comissao').select('sigla,nome,comissao_classico,comissao_premium,origem'); if(r.error) throw r.error;
       this.comMap={}; this.comList=[]; (r.data||[]).forEach(x=>{ this.comMap[x.sigla]={c:(x.comissao_classico==null?null:Number(x.comissao_classico)),p:(x.comissao_premium==null?null:Number(x.comissao_premium)),origem:x.origem||null}; this.comList.push({sigla:x.sigla,nome:(x.nome||x.sigla)}); }); }
@@ -4551,7 +4576,7 @@ const ecom = {
       if(cur) sel.value=cur; }
     catch(e){ console.warn('rebuildCatSelect:',e.message); } },
   comPctDe(categoria,tipo,pr){ const m=categoria?this.comMap[categoria]:null; const prem=(tipo==='premium');
-    const v=m?(prem?m.p:m.c):null; return ((v==null||isNaN(v))?(prem?pr.comP:pr.comC):v)/100; },
+    const v=selectaPrec.num(m?(prem?m.p:m.c):null); return v!=null&&v>=0&&v<=100?v/100:null; },
   async loadProdutos(){ try{ const r=await sb.from('ecom_produtos').select('*').eq('ativo',true).order('criado_em'); if(r.error) throw r.error; this.itens=r.data||[]; await this.midiaLoadCounts(); await this.fornecedorLoad(); }
     catch(e){ console.warn('ecom_produtos load:',e.message); this.itens=[]; } },
   // Disponibilidade no FORNECEDOR: independente de estoque_atual (estoque próprio / fiscal).
@@ -4584,7 +4609,7 @@ const ecom = {
     const gRep=g('ecom-rep');
     if(gRep){
       gRep.innerHTML=['vermelha','amarela','verde'].map(r=>`<span class="chip${r===this.reputacao?' active':''}" data-r="${r}">${this.repLabel(r)}</span>`).join('');
-      gRep.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{ this.reputacao=c.dataset.r; gRep.querySelectorAll('.chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); this.updateCtx(); this.buildFreteRef(); this.render(); }));
+      gRep.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>selectaIndex.setRep(c.dataset.r)));
     }
     // Destino: aposentado. Se o container ainda existe no HTML, deixa aviso
     const gDest=g('ecom-dest'); if(gDest) gDest.innerHTML='<span class="faint" style="font-size:11px">Zona geográfica aposentada — frete ML é nacional, varia só por peso × faixa de preço × reputação.</span>';
@@ -6212,24 +6237,19 @@ const ecomFinanceiro={
     };
     const grupos=V.porDia(vivos), chaves=grupos.map(g=>g.k).filter(Boolean);
     const real=await this.lucrosRealizadosPorDia(chaves);
-    let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>resultado gerencial entregue</span><span></span></div>';
+    let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>resultado calculado entregue · antes de tributos/MP</span><span></span></div>';
     h+=grupos.map((g,ix)=>{ const x=soma(g.itens), lr=Number((real.mapa||{})[g.k]||0), lrPend=Number((real.pend||{})[g.k]||0);
       return '<div class="fn-dia">'
         +'<span class="ix">'+(ix+1)+'.</span>'
         +'<span class="dia" style="font-weight:700;color:'+V.diaCor(g.k)+'">'+V.diaLabel(g.k)+V.diaTag(g.k)+'</span>'
         +'<span class="un"><span class="k">un.</span><span>'+x.u+'</span></span>'
         +'<span class="cp"><span class="k">compra</span><span style="color:var(--eteal);font-weight:600">R$ '+this.fmt(x.custo)+(x.sc>0?' <span style="color:var(--eamber)" title="'+x.sc+' item(ns) sem USD ou PTAX válida — valor parcial">*</span>':'')+'</span></span>'
-        +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+this.fmt(x.luc)+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) sem comissão ou custo atualizado — fora da soma">*</span>':'')+'</span></span>'
-        +'<span class="lr"><span class="k">resultado gerencial entregue</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">R$ '+this.fmt(lr)+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
+        +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+this.fmt(x.luc)+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) com dados de custo/tarifas incompletos — fora da soma">*</span>':'')+'</span></span>'
+        +'<span class="lr"><span class="k">resultado calculado entregue · antes de tributos/MP</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">R$ '+this.fmt(lr)+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
         +'<button class="vbtn sm pdf" data-pdfdia="'+(g.k||'sem')+'" title="PDF para o fornecedor: itens deste dia de envio (descrição + quantidade, sem preço)">📄 PDF</button></div>'; }).join('');
     box.innerHTML=h;
   },
-  lucroRealizadoPedido(v){
-    // Valor gerencial do razao; NULL e pendencia, jamais zero.
-    if(!v||v.resultado_liquido==null)return null;
-    const r=Number(v.resultado_liquido);
-    return Number.isFinite(r)?Math.round(r*100)/100:null;
-  },
+  lucroRealizadoPedido(v){const ns=[v?.receita_bruta,v?.comissao_valor,v?.tarifa_fixa_valor,v?.frete_valor,v?.custo_total].map(selectaPrec.num);if(ns.some(x=>x==null))return null;return selectaPrec.r2(ns[0]-ns.slice(1).reduce((a,b)=>a+b,0));},
   async lucrosRealizadosPorDia(chaves){
     const mapa={}, pend={};
     (chaves||[]).forEach(k=>{ if(k){ mapa[k]=0; pend[k]=0; } });
@@ -6255,7 +6275,7 @@ const ecomFinanceiro={
       const tile=(k,v,cor,nota)=>'<div class="vd-tile"><div class="k">'+k+'</div><div class="v"'+(cor?' style="color:'+cor+'"':'')+'>'+v+'</div>'+(nota?'<div class="n">'+nota+'</div>':'')+'</div>';
       const nP=pend>0?'* '+pend+' sem custo/comiss\u00e3o':'';
       box.innerHTML=tile('Vendas',String(vendas))+tile('Unidades',String(un))+tile('Faturamento','R$ '+this.fmt(fat),'var(--eteal)')
-        +tile('Lucro','R$ '+this.fmt(luc),luc>=0?'var(--eemerald)':'var(--ered)',nP)
+        +tile('Lucro previsto parcial','R$ '+this.fmt(luc),luc>=0?'var(--eemerald)':'var(--ered)',nP)
         +tile('Margem m\u00e9dia',mar==null?'\u2014':mar.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',mar==null?null:(mar>=10?'var(--eemerald)':'var(--eamber)'),nP);
     }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
@@ -6276,26 +6296,27 @@ const ecomFinanceiro={
   // COM03: projeção operacional apenas. Datas anteriores preservam 4% e reserva histórica 6%; novas vendas 7,5%, sem reserva, MP 5% do líquido previsto.
   // Nunca grava em ecom_vendas. O resultado efetivo depende da conciliação MP e do cálculo server-side ainda em auditoria.
   projecaoPedido(v){
-    const com=v.comissao_valor!=null?Number(v.comissao_valor):null, cus=v.custo_unitario!=null?Number(v.custo_unitario):null;
-    if(com==null||cus==null||!Number.isFinite(com)||!Number.isFinite(cus)) return null;
-    const P=Number(v.preco_venda), Q=Number(v.quantidade)||1,
-      tar=Number(v.tarifa_fixa_valor)||0,
-      fre=((v.frete_onus||'vendedor')==='vendedor')?(Number(v.frete_valor)||0):0;
-    if(!(P>0)||!(Q>0)) return null;
-    const r2=x=>Math.round(x*100)/100, receita=P*Q, tarifas=com+tar+fre;
-    const nova=String(v.data_solicitacao||'').slice(0,10)>=SELECTA_SEM_COLCHAO_DESDE;
-    const imposto=r2(receita*(nova?SELECTA_TAXA_PRECIFICACAO.fracao:this.FIXOS.IMPOSTO));
-    const reserva=nova?0:r2(receita*this.FIXOS.COLCHAO);
-    const antecipacao=nova?selectaMP.custo(Math.max(0,receita-tarifas)):0;
-    const lucro=r2(receita-tarifas-cus*Q-imposto-reserva-antecipacao);
-    return {lucro,antecipacao,imposto,reserva,liquidoMlPrevisto:Math.max(0,receita-tarifas),nova};
+    const n=x=>selectaPrec.num(x), com=n(v.comissao_valor), cus=n(v.custo_unitario), P=n(v.preco_venda), Q=n(v.quantidade);
+    if(com==null||cus==null||com<0||!(cus>0&&P>0&&Number.isInteger(Q)&&Q>0)) return null;
+    const dia=String(v.data_solicitacao||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null;
+    const nova=dia>=SELECTA_SEM_COLCHAO_DESDE;
+    const onus=v.frete_onus, fre=onus==='comprador'?0:n(v.frete_valor), tar=n(v.tarifa_fixa_valor);
+    if(!nova){ // regra legada preservada, inclusive fallback histórico
+      const receita=P*Q, tarifas=com+(tar||0)+(onus==='comprador'?0:(fre||0));
+      const imposto=Math.round(receita*this.FIXOS.IMPOSTO*100)/100, reserva=Math.round(receita*this.FIXOS.COLCHAO*100)/100;
+      return {lucro:Math.round((receita-tarifas-cus*Q-imposto-reserva)*100)/100,antecipacao:0,imposto,reserva,liquidoMlPrevisto:Math.max(0,receita-tarifas),nova:false};
+    }
+    if(tar==null||fre==null||tar<0||fre<0||!['vendedor','comprador'].includes(onus)) return null;
+    const res=selectaPrec.ml({preco:P*Q,custo:cus*Q,comissao:com,fixa:tar,frete:fre});
+    return res?{...res,nova:true}:null;
   },
   lucroPedido(v){ const p=this.projecaoPedido(v); return p==null?null:p.lucro; },
   renderList(itens){ this.parkForm(); const box=this._g('fn-list');
     if(!itens.length){ box.innerHTML='<div class="ph">sem pedidos a fechar</div>'; return; }
     const cat=this._cat||{};
     // BUILD 2026-10-10-A: agrupado por dia de envio + quantidade visivel
-    const linha=v=>{ const ok=v.comissao_valor!=null&&v.custo_unitario!=null; const q=Math.max(1,Math.round(+v.quantidade||1)); const qtxt=q>1?'<b style="color:var(--eamber)">'+q+'\u00d7</b> ':'';
+    const linha=v=>{ const ok=this.projecaoPedido(v)!=null; const q=Math.max(1,Math.round(+v.quantidade||1)); const qtxt=q>1?'<b style="color:var(--eamber)">'+q+'\u00d7</b> ':'';
       // BUILD 2026-08-25-H: SKU ao lado do MLB + descricao canonica de compra
       const sku=v.produto_codigo?'<span style="color:var(--eteal)">'+v.produto_codigo+'</span>':'<span style="color:var(--eamber)">sem SKU</span>';
       const desc=(v.produto_codigo&&cat[v.produto_codigo])||[v.produto,v.marca,v.modelo].filter(Boolean).join(' ')||'';
@@ -6313,47 +6334,32 @@ const ecomFinanceiro={
       if(wrap&&f){ wrap.appendChild(f); f.style.display='block'; const li=wrap.querySelector('.vli'); if(li) li.classList.add('fn-open'); }
       this._g('fn-titulo').textContent='#'+r.data.ml_pedido_id+' · '+r.data.produto;
       this._g('fn-com').value=r.data.comissao_valor!=null?r.data.comissao_valor:'';
-      this._g('fn-tar').value=r.data.tarifa_fixa_valor!=null?r.data.tarifa_fixa_valor:'0';
-      this._g('fn-fre').value=r.data.frete_valor!=null?r.data.frete_valor:'0';
-      this._g('fn-onus').value=r.data.frete_onus||'vendedor';
+      this._g('fn-tar').value=r.data.tarifa_fixa_valor!=null?r.data.tarifa_fixa_valor:'';
+      this._g('fn-fre').value=r.data.frete_valor!=null?r.data.frete_valor:'';
+      this._g('fn-onus').value=r.data.frete_onus||'';
       this._g('fn-cus').value=r.data.custo_unitario!=null?r.data.custo_unitario:'';
       this._g('fn-msg').textContent=''; this._g('fn-msg').className='vmsg';
       this.recalc();
     }catch(e){ alert('Erro: '+e.message); }
   },
-  recalc(){ if(!this.cur) return;
-    const P=Number(this.cur.preco_venda), Q=Number(this.cur.quantidade)||1;
-    const onus=this._g('fn-onus').value;
-    const freInput=this._g('fn-fre'); freInput.disabled=(onus==='comprador'); if(onus==='comprador') freInput.value='0';
-    const com=this.num('fn-com'), tar=this.num('fn-tar')||0, fre=(onus==='vendedor'?(this.num('fn-fre')||0):0), cus=this.num('fn-cus');
-    const rec=P*Q, tax=com!=null?com+tar+fre:null, mp=com!=null?rec-tax:null, cusT=cus!=null?cus*Q:null;
-    const r2=x=>Math.round(x*100)/100;
-    const imp=r2(rec*0.04), colch=r2(rec*0.06); // BUILD 2026-08-21-A: colchão sobre a VENDA (era cusT*0.06)
-    const pronto=com!=null&&cus!=null, luc=pronto?r2(rec-tax-cusT-colch-imp):null, mar=pronto&&rec?luc/rec*100:null;
-    const F=this.fmt;
-    const line=(k,v,bg,kc)=>'<div style="display:flex;justify-content:space-between;padding:9px 13px;background:'+(bg||'var(--epanel)')+'"><span'+(kc?' style="color:'+kc+'"':'')+'>'+k+'</span><span style="font-family:var(--emono)">'+v+'</span></div>';
-    const tot='<div style="display:flex;justify-content:space-between;padding:13px;background:#1a2740"><span style="font-weight:700">Lucro real</span><span style="font-family:var(--emono);font-size:18px;font-weight:700;color:'+(luc==null?'var(--emuted2)':(luc>=0?'var(--eemerald)':'var(--ered)'))+'">'+(luc==null?'—':'R$ '+F(luc))+'</span></div>';
-    this._g('fn-ledger').innerHTML='<div style="border:1px solid var(--eborder);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;gap:1px;background:var(--eborder)">'
-      +line('Receita bruta','R$ '+F(rec))
-      +line('(–) Taxas do ML',tax==null?'—':'– R$ '+F(tax))
-      +line('= Depósito Mercado Pago',mp==null?'—':'R$ '+F(mp),'#08231f','var(--eteal)')
-      +line('(–) Custo do fornecedor',cusT==null?'—':'– R$ '+F(cusT),'#241c08','var(--eamber)')
-      +line('(–) Colchão · 6% da venda',colch==null?'—':'– R$ '+F(colch),'#241c08','var(--eamber)')
-      +line('(–) Imposto · 4% da receita','– R$ '+F(imp),'#241c08','var(--eamber)')
-      +tot
-      +line('Margem',mar==null?'—':F(mar)+' %')
-      +'</div>';
-    this._g('fn-status').innerHTML=pronto?'<span class="vpill ok">completo · relatório pronto</span>':(com==null&&cus==null)?'<span class="vpill warn">faltam taxas ML e custo</span>':com==null?'<span class="vpill warn">faltam taxas ML</span>':'<span class="vpill warn">falta custo do fornecedor</span>';
+  recalc(){if(!this.cur)return;
+    const onus=this._g('fn-onus').value, freInput=this._g('fn-fre');freInput.disabled=onus==='comprador';
+    const P=selectaPrec.num(this.cur.preco_venda),Q=selectaPrec.num(this.cur.quantidade),com=this.num('fn-com'),tar=this.num('fn-tar'),fre=onus==='comprador'?0:this.num('fn-fre'),cus=this.num('fn-cus');
+    const ok=P>0&&Q>0&&['comprador','vendedor'].includes(onus)&&[com,tar,fre,cus].every(x=>x!=null&&Number.isFinite(x)&&x>=0);
+    const rec=P!=null&&Q!=null?selectaPrec.r2(P*Q):null,liq=ok?selectaPrec.r2(rec-com-tar-fre):null,ct=cus!=null&&Q!=null?selectaPrec.r2(cus*Q):null,calc=ok?selectaPrec.r2(liq-ct):null;
+    const r=(l,v)=>'<tr><td>'+selectaIndex.esc(l)+'</td><td class="n">'+selectaIndex.money(v)+'</td></tr>';
+    this._g('fn-ledger').innerHTML='<table class="fin-c-table"><tbody>'+r('Receita bruta',rec)+r('Comissão registrada',com)+r('Tarifa fixa registrada',tar)+r('Frete registrado',fre)+r('Líquido calculado (não é crédito MP)',liq)+r('Custo histórico registrado',ct)+r('Resultado calculado antes de tributos e antecipação',calc)+r('Lucro líquido conciliado',null)+'</tbody></table>';
+    this._g('fn-status').textContent=ok?'Dados aritméticos completos; comprovação documental pendente.':'Preencha todos os componentes, inclusive zero comprovado.';
   },
   async fechar(){ if(!this.cur) return; const msg=this._g('fn-msg');
     const com=this.num('fn-com'), cus=this.num('fn-cus');
-    if(com==null||cus==null){ msg.className='vmsg err'; msg.textContent='Lance comissão e custo para fechar.'; return; }
-    const onus=this._g('fn-onus').value;
-    const dados={ comissao_valor:com, tarifa_fixa_valor:this.num('fn-tar')||0, frete_valor:(onus==='vendedor'?(this.num('fn-fre')||0):0), frete_onus:onus, custo_unitario:cus, fees_conferidas:true, atualizado_em:new Date().toISOString() };
+    const onus=this._g('fn-onus').value,tar=this.num('fn-tar'),fre=onus==='comprador'?0:this.num('fn-fre');
+    if(!['comprador','vendedor'].includes(onus)||[com,cus,tar,fre].some(v=>v==null||!Number.isFinite(v)||v<0)){msg.className='vmsg err';msg.textContent='Informe comissão, custo, tarifa fixa, frete e ônus; zero somente se confirmado.';return;}
+    const dados={comissao_valor:com,tarifa_fixa_valor:tar,frete_valor:fre,frete_onus:onus,custo_unitario:cus,fees_conferidas:false,atualizado_em:new Date().toISOString()};
     try{ const id=this.cur.id; const r=await sb.from('ecom_vendas').update(dados).eq('id',id); if(r.error) throw r.error;
       await this.loadList(); this.termometro();               // termômetro se move junto com a venda
       await this.selecionar(id);                              // reabre o pedido no lugar, já como "completo"
-      const m=this._g('fn-msg'); m.className='vmsg ok'; m.textContent='✓ Margem fechada · pedido completo (sai daqui quando for postado)';
+      const m=this._g('fn-msg'); m.className='vmsg ok'; m.textContent='✓ Valores registrados · conciliação documental pendente';
     }catch(e){ msg.className='vmsg err'; msg.textContent='Erro: '+e.message; }
   },
   // ===== TERMÔMETRO FINANCEIRO · mês corrente (competência = data do pedido, mesma régua dos Relatórios) =====
@@ -6600,7 +6606,7 @@ const ecomHistorico={
     doc.text('Pedido ML: #'+v.ml_pedido_id,14,28);
     doc.text('Produto: '+v.produto+(v.produto_codigo?' ('+v.produto_codigo+')':''),14,34);
     doc.text('Solicitado: '+this.fmtD(v.data_solicitacao)+'     Entregue: '+this.fmtD(v.data_entrega),14,40);
-    const rows=[['Receita bruta','R$ '+F(v.receita_bruta)],['Tarifa de venda total (Comissao ML)',v.comissao_valor!=null?'R$ '+F(v.comissao_valor):'-'],['Tarifa fixa',v.tarifa_fixa_valor!=null?'R$ '+F(v.tarifa_fixa_valor):'-'],['Frete (seu)',v.frete_valor!=null?'R$ '+F(v.frete_valor):'-'],['Deposito Mercado Pago',v.valor_recebido_ml!=null?'R$ '+F(v.valor_recebido_ml):'-'],['Custo do fornecedor',v.custo_total!=null?'R$ '+F(v.custo_total):'-'],['Colchão (reserva)',v.colchao_valor!=null?'R$ '+F(v.colchao_valor):'-'],['Resultado antes do imposto',v.resultado_antes_imposto!=null?'R$ '+F(v.resultado_antes_imposto):'-'],['Imposto (4% da receita)',v.imposto_valor!=null?'R$ '+F(v.imposto_valor):'-'],['Lucro real',v.resultado_liquido!=null?'R$ '+F(v.resultado_liquido):'-'],['Margem',v.margem_pct!=null?F(v.margem_pct)+' %':'-']];
+    const rows=[['Receita bruta','R$ '+F(v.receita_bruta)],['Tarifa de venda total (Comissao ML)',v.comissao_valor!=null?'R$ '+F(v.comissao_valor):'-'],['Tarifa fixa',v.tarifa_fixa_valor!=null?'R$ '+F(v.tarifa_fixa_valor):'-'],['Frete (seu)',v.frete_valor!=null?'R$ '+F(v.frete_valor):'-'],['Liquido calculado (nao comprovado)',v.valor_recebido_ml!=null?'R$ '+F(v.valor_recebido_ml):'-'],['Custo do fornecedor',v.custo_total!=null?'R$ '+F(v.custo_total):'-'],['Colchão historico (legado)',v.colchao_valor!=null?'R$ '+F(v.colchao_valor):'-'],['Resultado legado antes do imposto',v.resultado_antes_imposto!=null?'R$ '+F(v.resultado_antes_imposto):'-'],['Imposto historico (4%)',v.imposto_valor!=null?'R$ '+F(v.imposto_valor):'-'],['Resultado legado (nao conciliado)',v.resultado_liquido!=null?'R$ '+F(v.resultado_liquido):'-'],['Margem',v.margem_pct!=null?F(v.margem_pct)+' %':'-']];
     doc.autoTable({startY:48,head:[['Item','Valor']],body:rows,theme:'striped',headStyles:{fillColor:[16,185,129]},columnStyles:{1:{halign:'right'}}});
     doc.save('venda-'+v.ml_pedido_id+'.pdf');
   },
@@ -6694,7 +6700,7 @@ const ecomRelatorios={
       return '<tr><td class="mono" style="white-space:nowrap">'+dt+'</td><td class="mono">#'+(v.ml_pedido_id||'—')+'</td><td>'+(v.produto_codigo?'<span class="mono">'+v.produto_codigo+'</span> · ':'')+(v.produto||'')+'</td><td class="mono">'+q+'× R$ '+this.fmt(v.preco_venda)+'</td><td class="mono">'+(v.uf||'—')+'</td><td><span class="vpill '+st[0]+'">'+st[1]+'</span></td><td class="mono">'+(v.receita_bruta!=null?'R$ '+this.fmt(v.receita_bruta):'—')+'</td><td class="mono">'+luc+'</td></tr>';
     }).join('');
     box.innerHTML='<div style="font-size:12px;color:var(--emuted);margin-bottom:8px">'+itens.length+' pedido(s) no cruzamento</div>'
-      +'<div style="border:1px solid var(--eborder);border-radius:12px;overflow:auto"><table class="rptab"><thead><tr><th>Data</th><th>Pedido</th><th>Produto</th><th>Qtd × Preço</th><th>UF</th><th>Status</th><th>Receita</th><th>Lucro real</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+      +'<div style="border:1px solid var(--eborder);border-radius:12px;overflow:auto"><table class="rptab"><thead><tr><th>Data</th><th>Pedido</th><th>Produto</th><th>Qtd × Preço</th><th>UF</th><th>Status</th><th>Receita</th><th>Resultado legado · não conciliado</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
   },
   // BUILD 2026-08-19-A: cards da realidade do capital — lucro liquido de perdas, devolucao a CUSTO preso,
   // apreensao a PREJUIZO, capital preso a custo (base inteira, criterio liberacao MP) + card novo A RECEBER MP.
@@ -6734,7 +6740,7 @@ const ecomRelatorios={
     ord.forEach(m=>{ const c=cMap[m]; fatTot+=c.recInt; perdasTot+=c.perdas; lucRealTot+=c.lucReal; nTot+=c.nInt; lucT+=c.luc; recFT+=c.recF; });
     const margTot=recFT>0?(lucT/recFT*100):null;
     const totRow='<tr style="border-top:2px solid var(--eborder);background:var(--epanel2)"><td style="font-weight:700">TOTAL</td><td class="mono" style="font-weight:700">R$ '+this.fmt(fatTot)+'</td><td class="mono" style="font-weight:700;color:'+(perdasTot>0?'var(--ered)':'var(--emuted)')+'">'+(perdasTot>0?('\u2013 R$ '+this.fmt(perdasTot)):'\u2014')+'</td><td class="mono" style="font-weight:700;color:'+(lucRealTot>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+this.fmt(lucRealTot)+'</td><td class="mono" style="font-weight:700">'+(margTot==null?'\u2014':this.fmt(margTot)+'%')+'</td><td class="mono" style="font-weight:700">'+nTot+'</td><td class="mono">\u2014</td></tr>';
-    box.innerHTML='<div style="border:1px solid var(--eborder);border-radius:12px;overflow:hidden"><table class="rptab"><thead><tr><th>M\u00eas</th><th>Faturado</th><th>Perdas</th><th>Lucro real</th><th>Margem</th><th>Vendas</th><th>vs m\u00eas ant.</th></tr></thead><tbody>'+rows+totRow+'</tbody></table></div>';
+    box.innerHTML='<div style="border:1px solid var(--eborder);border-radius:12px;overflow:hidden"><table class="rptab"><thead><tr><th>M\u00eas</th><th>Faturado</th><th>Perdas</th><th>Resultado legado · não conciliado</th><th>Margem</th><th>Vendas</th><th>vs m\u00eas ant.</th></tr></thead><tbody>'+rows+totRow+'</tbody></table></div>';
   }
 };
 // ===== E-COMMERCE · Alvo (sortimento + ponte importação + anúncios) =====
@@ -6965,7 +6971,7 @@ const ecomAlvo={
         (this.anuncios||[]).forEach(an=>{ const k=this._normMlb(an.anuncio_mlb); const prod=prodMap[String(an.produto_codigo||'').toUpperCase()]; if(!k||!prod) return;
           const temPromo=an.preco_promocao!=null; const prat=temPromo?+an.preco_promocao:(an.preco!=null?+an.preco:null); if(prat==null||isNaN(prat)) return;
           const est=temPromo?this._estornoPromo(an,+an.preco,prat):0;
-          const r=this._simMargem(prod,prat,(an.tipo_anuncio==='premium')?'premium':'classico',((typeof ecom!=='undefined'&&ecom.reputacao)||'verde'),est,an);
+          const r=this._simMargem(prod,prat,(an.tipo_anuncio==='premium')?'premium':'classico',((typeof ecom!=='undefined'&&ecom.reputacao)||null),est,an);
           if(r&&r.ok) marg[k]={margem_pct:r.margemPct,passa_piso:r.margemPct>=0.10}; }); }catch(_e){}
       let inativos={};
       try{ const p=await sb.from('ecom_produtos').select('codigo').eq('ativo',false); if(!p.error) (p.data||[]).forEach(x=>{ inativos[x.codigo]=true; }); }catch(_e){}
@@ -7099,9 +7105,13 @@ const ecomAlvo={
       else if(!(ecom?.pesoEfetivoG&&ecom.pesoEfetivoG(prod)!=null)) motivo='peso ausente';
       else if(promoDefinida&&(!Number.isFinite(Number(an.preco_promocao))||Number(an.preco_promocao)<=0||Number(an.preco_promocao)>=precoCheio)) motivo='promoção inválida';
       const est=promo?this._estornoPromo(an,precoCheio,preco):0;
-      const r=(!motivo)?this._simMargem(prod,preco,tipo,(ecom?.reputacao||'verde'),est,an):null;
-      const marg=(r&&r.ok)?r.margemPct*100:null;
-      return {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg};
+      const r=(!motivo)?this._simMargem(prod,preco,tipo,(ecom?.reputacao||null),est,an):null;
+      const vc=selectaIndex.condition('mercado_livre',an.anuncio_mlb);
+      const versionada=!!(vc&&!vc.desatualizado&&vc.qualidade!=='incompleta'&&Number(vc.preco)===preco&&vc.margem!=null);
+      const af=r&&r.ok&&vc?.afiliado_status==='confirmado'?selectaPrec.afiliado(preco,r.margem,Number(vc.afiliado_pct)):null;
+      const marg=versionada?Number(vc.margem):(r&&r.ok?(af?af.margemPct*100:r.margemPct*100):null);
+      if(marg==null)motivo=motivo||(r&&r.reason)||'Dados insuficientes para simulação';
+      return {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg,versionada};
     };
     const ordem=this.anunciosOrdem||''; // sem opção marcada = visitas 3 dias, maior para menor
     const lista=(this.anuncios||[]).filter(an=>an.ativo!==false).map(an=>({an,m:metDe(an),sim:simLinha(an)})); // SELECTA-ARQ01: encerrados fora do Controle; registros e vinculos continuam em this.anuncios/Supabase
@@ -7137,11 +7147,11 @@ const ecomAlvo={
     if(msg) msg.textContent=f?rows.length+' de '+lista.length:'';
     const quando=this._g('al-metricas-quando'); if(quando) quando.textContent=met.quando?((met.velho?'⚠ ':'')+'visitas '+met.quando+(met.velho?' · leitura antiga':'')):'visitas sem leitura atual';
     const sq=this._g('al-snap-quando'); if(sq) sq.textContent=this.syncQuando?('ML conferido '+this.syncQuando+(this.syncOk===false?' · falhou':'')):'ML sem conferência atual';
-    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
+    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span title="* estimativa comercial sem versão completa; não é lucro realizado">Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
     this._margTabela={}; this._cardInfo={};
     const rr=rows.map(({an,m,sim})=>{
       const id=an.id, cod=String(an.produto_codigo||'').toUpperCase(), mlb=String(an.anuncio_mlb||'');
-      const {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg}=sim;
+      const {prod,precoCheio,promoDefinida,promo,preco,tipo,motivo,r,marg,versionada}=sim;
       this._margTabela[mlb]={marg,reason:marg==null?(motivo||(r&&r.reason)||'sem cálculo'):null};
       const dh=diasDe(an.data_publicacao); const vtot=(this.vendas||[]).filter(v=>this._normMlb(v.anuncio_mlb)===this._normMlb(mlb)&&(!an.data_publicacao||new Date(v.data_solicitacao)>=new Date(String(an.data_publicacao).slice(0,10)+'T00:00:00'))).length;
       this._cardInfo[mlb]={txt:(dh==null?'sem data':dh+' dias no ar')+' · '+vtot+' venda(s)',cls:(dh==null||dh<7?'novo':vtot===0?'crit':(vtot/Math.max(dh,1)<.1?'med':'ok'))};
@@ -7164,7 +7174,7 @@ const ecomAlvo={
        +'<span class="slc-ann-cell slc-ann-code">'+esc(cod)+'</span>'
        +'<span class="slc-ann-cell slc-ann-name" title="'+esc(an.titulo||'')+' · MLB '+esc(mlb)+'">'+esc(an.titulo||'—')+(alertas.length?'<small>'+alertas.join(' · ')+'</small>':'')+'</span>'
        +'<span class="slc-ann-cell slc-ann-num slc-ann-price" title="'+(promo?'Preço promocional vigente':'Preço cadastrado')+'">'+(Number.isFinite(preco)?preco.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'—')+'</span>'
-       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+mCor+'" title="'+esc(marg==null?this._margTabela[mlb].reason:(dv.estado==='div'?'REGISTRO ≠ ML · margem não confirma preço publicado':('Provisão sobre custo PTAX atualizado; '+(marg>=10?'margem ≥ 10%':'margem abaixo do piso'))))+'">'+(marg==null?'—':marg.toFixed(1)+'%')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+mCor+'" title="'+esc(marg==null?this._margTabela[mlb].reason:(dv.estado==='div'?'REGISTRO ≠ ML · margem não confirma preço publicado':((versionada?'Margem prevista versionada; ':'Simulação comercial atual (não versionada; não representa lucro realizado); ')+(marg>=10?'margem ≥ 10%':'margem abaixo do piso'))))+'">'+(marg==null?'—':marg.toFixed(1)+'%'+(versionada?'':'*'))+'</span>'
        +'<span class="slc-ann-cell slc-ann-num" title="'+esc(metricTip)+'">'+metricText+'</span>'
        +'<span class="slc-ann-cell"><button class="slc-ann-btn" data-aledit="'+id+'" type="button">Editar</button></span>'
        +'<span class="slc-ann-cell">'+(mlb?'<button class="slc-ann-btn'+((dv.estado==='div'||naoLido)?' active':'')+'" data-alhist="'+esc(mlb)+'" type="button" title="'+(naoLido?'Alterações novas desde sua última leitura':'Histórico e conferência ML')+'">Histórico ('+hist.length+')</button>':'—')+'</span></div>'
@@ -7282,7 +7292,7 @@ const ecomAlvo={
   // BUILD 2026-10-16-A: gerarMdControle = FONTE UNICA do export de margem (botao Exportar do Controle e Pacote do agente). usarFiltro=false ignora a busca da tela.
   gerarMdControle(usarFiltro){
     if(typeof ecom==='undefined'||!ecom.loaded) return {erro:'Cat\u00e1logo ainda n\u00e3o carregado \u2014 tente de novo em instantes.'};
-    const rep=(ecom.reputacao||'verde');
+    const rep=(ecom.reputacao||null);
     const fR=v=>(+v).toFixed(2).replace('.',',');
     const anns=(this.anuncios||[]).filter(an=>an.ativo!==false); // SELECTA-ARQ01: export operacional não inclui anúncios encerrados
     const _flt=(usarFiltro===false)?'':(this.anunciosFiltro||'').trim().toLowerCase();
@@ -7400,7 +7410,7 @@ const ecomAlvo={
     if(selectaUSD.custo(prod)==null) return {status:'warn',ok:false,prod,reason:'custo USD ou PTAX indisponível — piso não verificável'};
     if((ecom.pesoEfetivoG?ecom.pesoEfetivoG(prod):null)==null) return {status:'warn',ok:false,prod,reason:'peso ausente no cadastro do produto — piso não verificável'};
     if(!(preco>0)) return {status:'prod',ok:false,prod};
-    const r=this._simMargem(prod, preco, tipo, (ecom.reputacao||'verde'));
+    const r=this._simMargem(prod, preco, tipo, (ecom.reputacao||null));
     if(!r.ok) return {status:'warn',ok:false,prod,reason:r.reason};
     const pct=r.margemPct*100;
     const ownerEmail='selectasolution@gmail.com';
@@ -7414,8 +7424,9 @@ const ecomAlvo={
   _estornoPromo(an,precoCheio,promoVal){
     if(!an||an.preco_promocao==null||promoVal==null||an.promo_ml_pct==null) return 0;
     if(Math.abs(+an.preco_promocao-(+promoVal))>0.005) return 0;
+    if(an.preco==null||Math.abs(Number(an.preco)-Number(precoCheio))>0.005) return 0;
     const pct=+an.promo_ml_pct; if(!(pct>0)||!(precoCheio>promoVal)) return 0;
-    return Math.round((precoCheio-promoVal)*pct)/100;
+    return pct<=100?selectaPrec.pct(precoCheio-promoVal,pct):0;
   },
   // BUILD 2026-09-15-L: custos aferidos do ML (SQL 23 + ml-market v4.5). 6o parametro an = linha de ecom_anuncios.
   // Regra: comissao do ML vale quando o tipo simulado e o tipo lido (Premium/Classico) e a tarifa fixa so no mesmo lado dos R$79;
@@ -7428,9 +7439,10 @@ const ecomAlvo={
     if(an.ml_peso_considerado_g!=null && +an.ml_peso_considerado_g>0) out.pesoMl=+an.ml_peso_considerado_g;
     const lido=(an.frete_ml_preco!=null)?+an.frete_ml_preco:null;
     const mesmoLado=(lido!=null)&&((P<79)===(lido<79));
+    const precoExato=lido!=null&&Math.abs(P-lido)<0.005;
     if(an.com_pct_ml!=null && an.ml_tipo_custos===tipo){
       out.com=+an.com_pct_ml/100; out.comOrig='ml';
-      out.comFixa=(an.com_fixa_ml!=null&&mesmoLado)?+an.com_fixa_ml:0;
+      out.comFixa=(an.com_fixa_ml!=null&&mesmoLado&&(P>=79||precoExato))?+an.com_fixa_ml:(P<79?null:0);
       if(lido!=null && Math.abs(P-lido)<0.005 && an.tarifa_ml!=null) out.tarifaLida=+an.tarifa_ml;
     }
     if(an.frete_ml!=null && lido!=null && Math.abs(P-lido)<0.005){ out.frete=+an.frete_ml; out.freteOrig='ml'; }
@@ -7444,41 +7456,32 @@ const ecomAlvo={
     // Espelha ecom.calc usando FRETE_TBL para a reputação escolhida
     // BUILD 2026-08-26-K: estorno (R$, opcional) = parcela do desconto que o ML devolve em campanha comercial; entra como (+) na margem. Ausente = 0 (regua conservadora)
     // BUILD 2026-09-15-L: an (opcional) = anuncio com custos aferidos do ML; quando validos, substituem comissao da categoria e FRETE_TBL
+    if(!['verde','amarela','vermelha'].includes(rep)) return {ok:false,reason:'reputação manual não declarada'};
     const custo=selectaUSD.custo(prod);
     if(custo==null) return {ok:false,reason:'cotação USD ausente ou PTAX indisponível — margem bloqueada'};
     if(!(Number(preco)>0)) return {ok:false,reason:'preço de venda inválido'};
-    const pr={ comC:13, comP:17,
-      imp:(typeof ecom!=='undefined'&&ecom.impostoPrecificacaoPct?ecom.impostoPrecificacaoPct():SELECTA_TAXA_PRECIFICACAO.percentual),
-      outros:(typeof ecom!=='undefined'?(ecom._n?ecom._n('ecom-outros'):0):0),
-      colchao:0 }; // COM03: margem liquida de reserva; nenhum desconto hipotetico
-    const ml=this._custosMlDe(an,preco,tipo);
-    const comPct=(ml.com!=null)?ml.com:((typeof ecom!=='undefined' && ecom.comPctDe)?ecom.comPctDe(prod.categoria,tipo,pr):((tipo==='premium'?pr.comP:pr.comC)/100));
-    const t=comPct+pr.imp/100+pr.outros/100;
-    let fr=ml.frete, freteOrig=ml.freteOrig, pesoUsado=null;
+    if(!['classico','premium'].includes(tipo)) return {ok:false,reason:'tipo de anúncio inválido'};
+    const P=selectaPrec.r2(Number(preco));
+    const ml=this._custosMlDe(an,P,tipo);
+    const comPct=ml.com!=null?ml.com:ecom.comPctDe(prod.categoria,tipo,{});
+    if(comPct==null||!Number.isFinite(comPct)||comPct<0||comPct>1) return {ok:false,reason:'comissão da categoria não aferida ou cadastrada'};
+    if(P<79 && !(ml.comOrig==='ml' && an && an.com_fixa_ml!=null && ml.comFixa!=null && Math.abs(P-Number(an.frete_ml_preco))<0.005)) return {ok:false,reason:'tarifa fixa abaixo de R$ 79 não aferida para este preço e tipo'};
+    let fr=ml.frete, freteOrig=ml.freteOrig, pesoUsado=ecom.pesoEfetivoG(prod);
+    if(prod.peso_g!=null&&Number(prod.peso_g)>0) pesoUsado=Math.max(pesoUsado||0,Number(prod.peso_g));
+    if(ml.pesoMl!=null){ pesoUsado=Math.max(pesoUsado||0,ml.pesoMl); }
     if(fr==null){
-      let lk=null;
-      if(typeof ecom!=='undefined' && ecom.freteLookup){
-        let pesoG=ecom.pesoEfetivoG(prod);
-        if(ml.pesoMl!=null){ pesoG=ml.pesoMl; freteOrig='tabela·peso ML'; }
-        pesoUsado=pesoG;
-        lk=ecom.freteLookup(pesoG,+preco,rep);
-      }
+      const lk=ecom.freteLookup(pesoUsado,P,rep);
       if(!lk) return {ok:false,reason:'FRETE_TBL não carregada ou peso/preço fora do range'};
-      fr=lk.valor;
+      fr=lk.valor; if(ml.pesoMl!=null) freteOrig='tabela·peso ML';
     }
-    const P=+preco;
-    const custoML=P*t+fr+ml.comFixa;
-    const custoTotal=custo; // COM03: reposicao PTAX; sem colchao (reserva nao e despesa)
-    const est=(+estorno>0)?+estorno:0; // BUILD 2026-08-26-K
-    // MP01: líquido liberável = preço - despesas do próprio Mercado Livre + estorno de tarifa ML.
-    // NÃO retirar imposto, custo do produto ou outros custos desta base: o MP antecipa o liquido do ML.
-    // Frete integra as tarifas ML e é abatido só uma vez. Estorno de campanha comprovado repõe o líquido.
-    const liquidoMlPrevisto=Math.max(0,P-(P*comPct+ml.comFixa+fr)+est);
-    const antecipacaoMp=selectaMP.custo(liquidoMlPrevisto);
-    const margem=Math.round((P-custoML-custoTotal+est-antecipacaoMp+Number.EPSILON)*100)/100; // COM03: margem em centavos antes do piso de 10%
-    return {ok:true,margem,margemPct:P>0?margem/P:0,comPct,frete:fr,estorno:est,
-      liquidoMlPrevisto,antecipacaoMp,antecipacaoPct:selectaMP.taxaPct(),
-      comFixa:ml.comFixa,comOrig:ml.comOrig,freteOrig,custosEm:ml.em,pesoMl:ml.pesoMl,pesoUsado,tarifaLida:ml.tarifaLida}; // BUILD 2026-09-15-L
+    const est=estorno==null?0:selectaPrec.num(estorno);
+    const outros=ecom._n('ecom-outros');
+    if(est==null||outros<0||outros>100) return {ok:false,reason:'subsídio ou outros custos inválidos'};
+    const res=selectaPrec.ml({preco:P,custo,comissao:selectaPrec.pct(P,comPct*100),fixa:ml.comFixa,frete:fr,estorno:est,outros:selectaPrec.pct(P,outros)});
+    if(!res) return {ok:false,reason:'componentes de custo inválidos ou subsídio superior à tarifa'};
+    return {ok:true,margem:res.lucro,margemPct:res.lucro/P,comPct,frete:res.frete,estorno:res.estorno,
+      liquidoMlPrevisto:res.liquidoMlPrevisto,antecipacaoMp:res.antecipacao,antecipacaoPct:5,
+      comissaoValor:res.comissao,imposto:res.imposto,outros:res.outros,comFixa:res.fixa,comOrig:ml.comOrig,freteOrig,custosEm:ml.em,pesoMl:ml.pesoMl,pesoUsado,tarifaLida:ml.tarifaLida};
   },
   // BUILD 2026-09-15-L: rotulo da origem da comissao — ML (hora da leitura) ou tabela (real/aferida/est.)
   _comOrigemLabel(r,prod){
@@ -7504,7 +7507,7 @@ const ecomAlvo={
     const elAvisoUsd=box.querySelector('details.msim-det');
     const btnSave=box.querySelector('[data-alsave="'+id+'"]');
     const msg=box.querySelector('[data-alemsg="'+id+'"]');
-    const rep=(typeof ecom!=='undefined' && ecom.reputacao)?ecom.reputacao:'verde';
+    const rep=(typeof ecom!=='undefined' && ecom.reputacao)?ecom.reputacao:null;
     // Frete segue usando reputacao atual (rep). O selo visual foi removido apenas do Editar.
     const get=f=>{ const el=box.querySelector('[data-ef="'+f+'"]'); return el?el.value:''; };
     const paint=(sel,r,vigente)=>{
@@ -7565,8 +7568,8 @@ const ecomAlvo={
     // Uma única base comercial: promoção válida se preenchida e ativa; caso contrário, preço normal.
     // Promoção inválida não deve gerar uma comissão aparentemente válida.
     const precoVig=promoErr?null:(promoAtiva?promoVal:gate.preco);
-    const afCusto=afValido&&Number.isFinite(precoVig)?Math.round((precoVig*afVal/100+Number.EPSILON)*100)/100:null;
-    const afMargem=afCusto!=null&&efet&&efet.ok?Math.round((efet.margem-afCusto+Number.EPSILON)*100)/100:null;
+    const afCalc=afValido&&Number.isFinite(precoVig)&&efet&&efet.ok?selectaPrec.afiliado(precoVig,efet.margem,afVal):null;
+    const afCusto=afCalc?afCalc.custo:null, afMargem=afCalc?afCalc.lucro:null;
     const afR=afMargem!=null?{ok:true,margem:afMargem,margemPct:precoVig>0?afMargem/precoVig:0}:afAtivo?{ok:false,reason:afValido?'sem margem válida':'informe comissão entre 0,01% e 100%'}:null;
     const afFee=box.querySelector('[data-sel-af-fee]'); if(afFee) afFee.textContent=afCusto==null?'—':'R$ '+this._fmtBR(afCusto);
     const afBase=box.querySelector('[data-sel-af-base]');
@@ -7891,7 +7894,7 @@ const ecomAlvo={
   _tend(t){ return t==='SUBINDO'?'↑ subindo':t==='CAINDO'?'↓ caindo':t==='ESTAVEL'?'→ estável':''; },
   // ===== BUILD 30/07-C · ANÚNCIOS ATIVOS — matemática ML + integridade + import individual =====
   _mlMirror(prod,preco,tipo){
-    const rep=(typeof ecom!=='undefined'&&ecom.reputacao)?ecom.reputacao:'verde';
+    const rep=(typeof ecom!=='undefined'&&ecom.reputacao)?ecom.reputacao:null;
     const r=this._simMargem(prod,+preco,tipo,rep);
     if(!r.ok) return r;
     const colch=0; // COM03: compatibilidade de espelho legado
@@ -7935,7 +7938,7 @@ const ecomAlvo={
       const estA=temPromo?this._estornoPromo(an, +an.preco, praticado):0; // BUILD 2026-08-26-K
       const campAnalisar=temPromo && an.promo_ml_pct==null && !dim; // BUILD 2026-08-26-K: promocao vigente sem parcela do ML analisada (Igor via SQL)
       if(campAnalisar) nCamp++;
-      const r=(prod&&praticado!=null)?this._simMargem(prod,praticado,tipoPrat,((typeof ecom!=='undefined'&&ecom.reputacao)||'verde'),estA,an):null; // BUILD 2026-08-26-G · 15-L: an: mesma funcao e reputacao do formulario do Controle
+      const r=(prod&&praticado!=null)?this._simMargem(prod,praticado,tipoPrat,((typeof ecom!=='undefined'&&ecom.reputacao)||null),estA,an):null; // BUILD 2026-08-26-G · 15-L: an: mesma funcao e reputacao do formulario do Controle
       const marg=(r&&r.ok)?r.margemPct*100:null; // BUILD 2026-08-26-I: _simMargem devolve margemPct (fracao); r.pct era do _mlMirror — coluna ficava em "—" desde o 26-G
       this._margTabela=this._margTabela||{}; this._margTabela[mlb]={marg:marg,reason:(r&&!r.ok)?r.reason:(prod?null:'produto não encontrado no catálogo')}; // BUILD 2026-08-26-H
       const mCor=(marg==null)?'var(--emuted2)':(marg>=10?'var(--eemerald)':(marg>0?'var(--eamber)':'var(--ered)'));
@@ -8016,7 +8019,7 @@ const ecomAlvo={
   },
   // BUILD 2026-08-26-H: auditoria — margem pelo caminho do Editar do Controle x celula da tabela da Analise
   auditarMargens(){ const out=this._g('al-atv-audit-out'); if(!out) return;
-    const flt=(this.anunciosFiltro||'').trim().toLowerCase(); const anns=(this.anuncios||[]).filter(a=>a.ativo!==false && (!flt||[a.produto_codigo,a.titulo,a.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(flt)))); const rep=((typeof ecom!=='undefined'&&ecom.reputacao)||'verde');
+    const flt=(this.anunciosFiltro||'').trim().toLowerCase(); const anns=(this.anuncios||[]).filter(a=>a.ativo!==false && (!flt||[a.produto_codigo,a.titulo,a.anuncio_mlb].some(x=>String(x||'').toLowerCase().includes(flt)))); const rep=((typeof ecom!=='undefined'&&ecom.reputacao)||null);
     const itens=((typeof ecom!=='undefined'&&ecom.itens)||[]);
     const iguais=[], div=[], semCalc=[];
     anns.forEach(an=>{ const mlb=String(an.anuncio_mlb||''); const cod=String(an.produto_codigo||'').trim().toUpperCase();
@@ -8120,7 +8123,7 @@ const ecomAlvo={
     const anByCod={}; (this.analise||[]).forEach(x=>{ const c=norm(x.codigo); if(c && !anByCod[c]) anByCod[c]=x; });
     const simByCod={}; if(typeof ecom!=='undefined'&&ecom.itens) ecom.itens.forEach(pd=>{ const c=norm(pd.codigo); if(c) simByCod[c]=pd; });
     const margemNoPreco=(cod,preco,an)=>{ const pd=simByCod[cod]; if(!pd||preco==null||isNaN(+preco)||+preco<=0) return null; // BUILD 2026-10-16-A: mesmo motor do Controle (_simMargem), nao mais o calc do Catalogo
-      try{ const r=this._simMargem(pd,+preco,(an&&an.tipo_anuncio==='premium')?'premium':'classico',((typeof ecom!=='undefined'&&ecom.reputacao)||'verde'),0,an||null); return (r&&r.ok)?r.margemPct*100:null; }catch(_e){ return null; } };
+      try{ const r=this._simMargem(pd,+preco,(an&&an.tipo_anuncio==='premium')?'premium':'classico',((typeof ecom!=='undefined'&&ecom.reputacao)||null),0,an||null); return (r&&r.ok)?r.margemPct*100:null; }catch(_e){ return null; } };
     const ativosReg=(this.anuncios||[]).filter(a=>a.ativo!==false && !a.pausado && a.anuncio_mlb && ativoN[norm(a.produto_codigo)]!==false);
     const pausReg=(this.anuncios||[]).filter(a=>a.ativo!==false && a.pausado && a.anuncio_mlb);
     const pausMlbs=new Set(pausReg.map(a=>this._normMlb(a.anuncio_mlb)).filter(Boolean));
@@ -8676,8 +8679,8 @@ const catalogoPC = {
     const custoInformado={custos_ml_em:'SIMULACAO_PC_MANUAL',com_pct_ml:taxa,ml_tipo_custos:tipo,frete_ml_preco:preco};
     const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao,0,custoInformado);
     if(!r.ok){ aviso(r.reason||'Simulação indisponível.'); return; }
-    const bom=r.margemPct>=.10, custo=selectaUSD.custo(prod), comissao=preco*taxa/100;
-    const provisao=preco*ecom.impostoPrecificacaoPct()/100, outros=preco*ecom._n('ecom-outros')/100;
+    const bom=r.margemPct>=.10, custo=selectaUSD.custo(prod), comissao=r.comissaoValor;
+    const provisao=r.imposto, outros=r.outros;
     const estado=bom?'MARGEM ≥ 10%':'MARGEM ABAIXO DE 10%';
     out.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:9px">'
      +'<strong style="font-size:19px;color:'+(bom?'var(--eemerald)':'var(--ered)')+'">'+this.fmt(r.margemPct*100)+'%</strong>'
@@ -8714,7 +8717,7 @@ const simuladorProduto = {
   },
   bind(){
     if(this._b) return;
-    ['sp-canal','sp-categoria','sp-tipo','sp-custo','sp-preco','sp-peso','sp-camp'].forEach(id=>{
+    ['sp-canal','sp-categoria','sp-tipo','sp-custo','sp-preco','sp-peso','sp-camp','sp-frete'].forEach(id=>{
       const el=this.g(id); if(!el) return;
       const eventName=(el.tagName==='SELECT'||el.type==='checkbox')?'change':'input';
       el.addEventListener(eventName,()=>{if(id==='sp-canal') this.atualizarCanal();this.calcular();});
@@ -8722,7 +8725,7 @@ const simuladorProduto = {
     const limpar=this.g('sp-limpar');
     if(limpar) limpar.addEventListener('click',()=>{
       ['sp-categoria','sp-custo','sp-preco','sp-peso'].forEach(id=>{const el=this.g(id);if(el)el.value='';});
-      this.g('sp-canal').value='ml';this.g('sp-tipo').value='classico';this.g('sp-camp').checked=false;
+      this.g('sp-canal').value='ml';this.g('sp-tipo').value='classico';this.g('sp-camp').checked=false;this.g('sp-frete').value='0';
       this.atualizarCanal();this.calcular();
     });
     const atualizar=this.g('sp-atualizar');
@@ -8732,7 +8735,7 @@ const simuladorProduto = {
   atualizarCanal(){
     const sh=this.g('sp-canal').value==='shopee';
     this.g('sp-tipo-wrap').style.display=sh?'none':'';
-    this.g('sp-camp-wrap').style.display=sh?'':'none';
+    this.g('sp-camp-wrap').style.display=sh?'':'none';this.g('sp-frete-wrap').style.display=sh?'':'none';
   },
   // A lista aparece IMEDIATAMENTE usando o seletor existente do cadastro,
   // e e enriquecida com as categorias auditadas da tabela do banco quando elas chegam.
@@ -8826,23 +8829,24 @@ const simuladorProduto = {
         if(preco<79){aviso('Preço abaixo de R$ 79: tarifa fixa individual não aferida; simulação bloqueada.',true);return;}
         if(!ecom.freteTbl||!ecom.freteTbl.length){aviso('Tabela de frete indisponível. Clique em Atualizar tabelas.',true);return;}
         // Motor oficial do Mercado Livre. Sem anuncio: usa tabela de categoria/peso e não inventa afericao.
-        const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao||'verde',0,null);
+        const r=ecomAlvo._simMargem(prod,preco,tipo,ecom.reputacao||null,0,null);
         if(!r||!r.ok){aviso((r&&r.reason)||'Sem condição comercial válida para simular.',true);return;}
-        margem=r.margem;pct=r.margemPct*100;comissao=preco*r.comPct;frete=r.frete;fixa=r.comFixa;mp=r.antecipacaoMp;
-        imp=preco*ecom.impostoPrecificacaoPct()/100;
-        const outros=preco*ecom._n('ecom-outros')/100;
-        origem='Tabela por categoria · frete '+this.esc(r.freteOrig||'tabela')+' · reputação '+this.esc(ecom.reputacao||'verde');
+        margem=r.margem;pct=r.margemPct*100;comissao=r.comissaoValor;frete=r.frete;fixa=r.comFixa;mp=r.antecipacaoMp;
+        imp=r.imposto;
+        const outros=r.outros;
+        origem='Tabela por categoria · frete '+this.esc(r.freteOrig||'tabela')+' · reputação '+this.esc(ecom.reputacao||null);
         extra='<span>Outros custos: R$ '+this.fmt(outros)+'</span><span>Antecipação MP (provisão): R$ '+this.fmt(mp)+'</span>';
       }else{
         if(!this._taxasShopee.length){aviso('Tarifas Shopee não disponíveis. Clique em Atualizar tabelas.',true);return;}
         const consulta=Object.create(shopeeTab);consulta.taxas=this._taxasShopee;
         const camp=!!this.g('sp-camp').checked;
-        const r=shopeeTab.margemDe.call(consulta,preco,camp,custo);
+        const fd=this.numero(this.g('sp-frete').value); if(!Number.isFinite(fd)||fd<0){aviso('Informe o frete diferencial previsto, inclusive zero se for o cenário.',true);return;}
+        const r=shopeeTab.margemDe.call(consulta,preco,camp,custo,fd);
         if(!r){aviso('Preço sem faixa de tarifa cadastrada na Shopee.',true);return;}
-        margem=Math.round((r.lucro+Number.EPSILON)*100)/100;pct=margem/preco*100;
+        margem=r.lucro;pct=r.pct;
         comissao=preco*r.t.pct/100;fixa=r.t.fixa;imp=r.imposto;
-        origem='Tarifa Shopee por faixa'+(camp?' · destaque +2,5 p.p.':'')+' · frete diferencial não incluído';
-        extra='<span>Frete adicional: não estimado (depende do pedido)</span><span>Antecipação MP: não se aplica à Shopee</span>';
+        origem='Tarifa Shopee por faixa'+(camp?' · destaque +2,5 p.p.':'')+' · frete diferencial informado (estimativa)';
+        extra='<span>Frete adicional previsto: R$ '+this.fmt(r.freteDiferencial)+'</span><span>Antecipação MP: não se aplica à Shopee</span>';
       }
       if(!Number.isFinite(pct)||!Number.isFinite(margem)){aviso('Dados insuficientes para simular a margem.',true);return;}
       const liberado=pct>=10;
@@ -10747,7 +10751,7 @@ window.fiscal = (function(){
       q('fis_param_simples','*',b=>b.eq('anexo','I').order('faixa')),
       q('ecom_vendas','id,ml_pedido_id,produto,produto_codigo,quantidade,receita_bruta,status,data_solicitacao,canal,ocorrencia,imposto_valor,custo_unitario,custo_total,uf'),
       q('fis_receita_outros','*',b=>b.is('anulado_em',null).order('competencia')),
-      q('ecom_produtos','codigo,produto,custo,estoque_atual,ativo'),
+      q('ecom_produtos','codigo,produto,custo,ativo'),
       q('fis_vw_estoque_saldo','*'),
       q('fis_documento','*',b=>b.is('anulado_em',null).order('data_emissao',{ascending:false})),
       q('fis_documento_item','*'),
@@ -10756,7 +10760,7 @@ window.fiscal = (function(){
       q('fis_item_depara','*'),
       q('fis_fechamento','*',b=>b.order('competencia')),
       q('ecom_despesa_op','*',b=>b.is('anulado_em',null)),
-      q('ecom_anuncios','id,anuncio_mlb,produto_codigo,status_ml'),
+      q('ecom_anuncios','id,anuncio_mlb,produto_codigo,ativo,pausado'),
     ]);
     S.tab=(tab&&tab.length)?tab.map(r=>({faixa:+r.faixa,limite_sup:+r.limite_sup,aliq_nominal:+r.aliq_nominal,deducao:+r.deducao})):TAB_FALLBACK;
     Object.assign(S,{vendas,outros,produtos,saldos,docs,itens,forn,movs,depara,fech,despOp,anuncios}); S.loaded=true; S.sqlOk=true;
@@ -10776,41 +10780,14 @@ window.fiscal = (function(){
   function fillCompSelect(id,cur){ const sel=$f(id); const opts=[]; for(let i=-8;i<=3;i++) opts.push(addM(compHoje(),i)); sel.innerHTML=opts.map(c=>`<option value="${c}" ${c===cur?'selected':''}>${lbl(c)}</option>`).join(''); }
 
   function renderCron(){
-    if(!$f('fis-cron-comp').options.length) fillCompSelect('fis-cron-comp',compHoje());
-    const c=$f('fis-cron-comp').value; const r=rbt12(c); const a=aliq(r); const recAtual=receitaMes(c); const recML=receitaML(c);
-    const prox=S.tab.find(t=>t.faixa===a.faixa+1); const falta=S.tab.find(t=>t.faixa===a.faixa)?.limite_sup-r;
-    const provis=S.vendas.filter(v=>comp(v.data_solicitacao||'')===c&&vendaTributavel(v)).reduce((x,v)=>x+(v.imposto_valor!=null?+v.imposto_valor:(+v.receita_bruta||0)*PROV_ATUAL),0);
-    const devido=recML*a.efetiva; const gap=devido-provis;
-    $f('fis-cron-comp-lbl').textContent=lbl(c);
-    const kp=(l,v,h,cls)=>`<div class="fis-kpi ${cls||''}"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${h||''}</div></div>`;
-    $f('fis-cron-kpis').innerHTML=
-      kp('RBT12 · '+lbl(c),F(r),`${lbl(addM(c,-12))} → ${lbl(addM(c,-1))}`,'teal')+
-      kp('Faixa · efetiva',`${a.faixa}ª · ${P(a.efetiva)}`,`nominal ${P(a.nominal)} − dedução ${F(a.deducao)}`,a.faixa>=5?'crit':a.faixa>=3?'warn':'ok')+
-      kp('Até a próxima faixa',prox?F(falta):'última faixa',prox?`faixa ${prox.faixa} a ${P(prox.aliq_nominal)} nominal`:'','')+
-      kp('DAS esperado · '+lbl(c),F(devido+receitaOutros(c)*a.efetiva),`ML ${F(devido)} + outros ${F(receitaOutros(c)*a.efetiva)}`,'');
-    const al=[];
-    if(Math.abs(gap)>1) al.push(`<div class="fis-alert ${gap>0?'crit':'ok'}"><b>Divergência de provisão em ${lbl(c)}:</b> vendas ML provisionadas a ${F(provis)} (régua 4% do financeiro) × devido pela efetiva ${P(a.efetiva)} = ${F(devido)} → <b>${gap>0?'subprovisionado':'sobreprovisionado'} em ${F(Math.abs(gap))}</b>. O APP não reescreve imposto_valor nesta versão; correção do financeiro é decisão separada.</div>`);
-    const acum=anoAcum(c)+recAtual;
-    if(acum>SUBLIMITE) al.push(`<div class="fis-alert crit"><b>Acumulado do ano ${F(acum)} acima do sublimite (${F(SUBLIMITE)}).</b> ICMS sai do DAS; DIFAL B2C passa a incidir. Ver Q4 (plano de saída).</div>`);
-    else if(acum>SUBLIMITE*0.7) al.push(`<div class="fis-alert warn"><b>Acumulado do ano ${F(acum)}</b> — ${P(acum/SUBLIMITE)} do sublimite.</div>`);
-    $f('fis-cron-alertas').innerHTML=al.join('');
-    // base 12 meses
-    let rows=''; for(let i=12;i>=1;i--){ const cc=addM(c,-i); rows+=`<tr><td>${lbl(cc)}</td><td class="n">${F(receitaML(cc))}</td><td class="n">${F(receitaOutros(cc))}</td><td class="n"><b>${F(receitaMes(cc))}</b></td></tr>`; }
-    rows+=`<tr class="cur"><td><b>RBT12</b></td><td></td><td></td><td class="n"><b>${F(r)}</b></td></tr>`;
-    $f('fis-cron-base').innerHTML=rows;
-    // projeção 12 meses
-    const getter=cc=>{ if(cc<c) return receitaMes(cc); const ml=mediaML3(c)||receitaML(c); return ml+receitaOutros(cc,'realizado')+receitaOutros(cc,'previsto'); };
-    let pr='', acumY=anoAcum(c), yCur=c.slice(0,4), crossSub=null, crossTeto=null;
-    for(let i=0;i<12;i++){ const cc=addM(c,i); if(cc.slice(0,4)!==yCur){ yCur=cc.slice(0,4); acumY=0; } const rec=getter(cc); acumY+=rec; const rr=rbt12(cc,getter); const aa=aliq(rr);
-      if(!crossSub&&acumY>SUBLIMITE) crossSub=cc; if(!crossTeto&&acumY>TETO) crossTeto=cc;
-      pr+=`<tr class="${i?'proj':'cur'}"><td>${lbl(cc)}${i?'':' ·atual'}</td><td class="n">${F(rec)}</td><td class="n">${F(rr)}</td><td><span class="fis-tag ${aa.faixa>=5?'crit':aa.faixa>=3?'warn':'ok'}">${aa.faixa}ª</span></td><td class="n">${P(aa.efetiva)}</td><td class="n ${acumY>SUBLIMITE?'':''}">${F(acumY)}${acumY>SUBLIMITE?' ⚠':''}</td></tr>`; }
-    if(crossSub) pr+=`<tr><td colspan="6" class="fis-muted">Cruza o sublimite (R$ 3,6 M) em <b style="color:var(--eamber)">${lbl(crossSub)}</b>${crossTeto?` · teto (R$ 4,8 M) em <b style="color:var(--ered)">${lbl(crossTeto)}</b>`:''} — planejar saída 12 meses antes.</td></tr>`;
-    $f('fis-cron-proj').innerHTML=pr;
-    // outros
-    $f('fis-cron-outros').innerHTML=S.outros.length?S.outros.slice().sort((a,b)=>b.competencia.localeCompare(a.competencia)).map(o=>`<tr><td>${lbl(o.competencia)}</td><td>${esc(o.canal)}</td><td><span class="fis-tag ${o.tipo==='previsto'?'':'teal'}">${o.tipo}</span></td><td class="n">${F(o.valor)}</td><td class="fis-muted">${esc(o.descricao||'')}</td><td><button class="fis-btn xs d" onclick="fiscal.anularReceita(${o.id})">anular</button></td></tr>`).join(''):`<tr><td colspan="6" class="fis-muted">Nenhum lançamento. Licitação (jan–ago/26) e previsões entram aqui.</td></tr>`;
-    $f('fis-cron-tab').innerHTML=S.tab.map(t=>`<tr class="${t.faixa===a.faixa?'cur':''}"><td>${t.faixa}ª</td><td class="n">${F(t.limite_sup)}</td><td class="n">${P(t.aliq_nominal)}</td><td class="n">${F(t.deducao)}</td><td class="n">${P((t.limite_sup*t.aliq_nominal-t.deducao)/t.limite_sup)}</td></tr>`).join('');
+    if(!$f('fis-cron-comp').options.length)fillCompSelect('fis-cron-comp',compHoje());const c=$f('fis-cron-comp').value;$f('fis-cron-comp-lbl').textContent=lbl(c);
+    selectaIndex.fiscal(c.slice(0,7),'fis-cron-kpis');
+    $f('fis-cron-alertas').textContent='Referência comercial não é receita fiscal homologada. Não presumir meses faltantes, regime ou alíquota de 2027.';
+    $f('fis-cron-base').innerHTML='<tr><td colspan="4">Histórico oficial RBT12 pendente de documentação do contador.</td></tr>';
+    $f('fis-cron-proj').innerHTML='<tr><td colspan="6">Projeção tributária legada desativada até validação do enquadramento e regras do período.</td></tr>';
+    $f('fis-cron-outros').innerHTML=S.outros.map(o=>`<tr><td>${lbl(o.competencia)}</td><td>${esc(o.canal)}</td><td>${esc(o.tipo)}</td><td>${F(o.valor)}</td><td>${esc(o.descricao||'')}</td><td><button class="fis-btn xs d" onclick="fiscal.anularReceita(${Number(o.id)})">anular</button></td></tr>`).join('')||'<tr><td colspan="6">Sem registros manuais.</td></tr>';
+    $f('fis-cron-tab').innerHTML=S.tab.map(t=>`<tr><td>${t.faixa}ª</td><td>${F(t.limite_sup)}</td><td>${P(t.aliq_nominal)}</td><td>${F(t.deducao)}</td><td>${P((t.limite_sup*t.aliq_nominal-t.deducao)/t.limite_sup)}</td></tr>`).join('');
   }
-
   function lancarReceita(){
     if(!S.sqlOk) return toast('Aplique o SQL do módulo antes.',true);
     modal({tit:'Lançar receita fora do APP',html:`
@@ -10950,23 +10927,16 @@ window.fiscal = (function(){
 
   /* ---------- Q2: estoque ---------- */
   function renderEstoque(){
-    const byCod=Object.fromEntries(S.saldos.map(s=>[s.produto_codigo,s])); const ativos=new Set(S.anuncios.filter(a=>String(a.status_ml||'').toLowerCase()==='active').map(a=>a.produto_codigo));
-    const rows=S.produtos.filter(p=>p.ativo!==false||byCod[p.codigo]).map(p=>{ const s=byCod[p.codigo]||{saldo:0,entradas:0,saidas:0,custo_medio:null,entradas_regulares:0,entradas_sem_lastro:0}; const decl=+p.estoque_atual||0; const cm=s.custo_medio!=null?+s.custo_medio:(+p.custo||null); const val=(+s.saldo>0&&cm)?+s.saldo*cm:0; const totE=+s.entradas_regulares+ +s.entradas_sem_lastro; const lastroPct=totE?(+s.entradas_regulares/totE):null; return {p,s,decl,cm,val,lastroPct,anun:ativos.has(p.codigo)}; });
+    const byCod=Object.fromEntries(S.saldos.map(s=>[s.produto_codigo,s])); const ativos=new Set(S.anuncios.filter(a=>a.ativo===true&&!a.pausado).map(a=>a.produto_codigo));
+    const rows=S.produtos.filter(p=>p.ativo!==false||byCod[p.codigo]).map(p=>{ const s=byCod[p.codigo]||{saldo:0,entradas:0,saidas:0,custo_medio:null,entradas_regulares:0,entradas_sem_lastro:0}; const decl=null; const cm=s.custo_medio!=null?+s.custo_medio:(+p.custo||null); const val=(+s.saldo>0&&cm)?+s.saldo*cm:0; const totE=+s.entradas_regulares+ +s.entradas_sem_lastro; const lastroPct=totE?(+s.entradas_regulares/totE):null; return {p,s,decl,cm,val,lastroPct,anun:ativos.has(p.codigo)}; });
     const totVal=rows.reduce((a,r)=>a+r.val,0), totDecl=rows.reduce((a,r)=>a+r.decl*(r.cm||0),0), semL=rows.filter(r=>r.lastroPct!=null&&r.lastroPct<1).length, neg=rows.filter(r=>+r.s.saldo<0).length, anunSem=rows.filter(r=>r.anun&&+r.s.saldo<=0).length;
     const kp=(l,v,h,cls)=>`<div class="fis-kpi ${cls||''}"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${h||''}</div></div>`;
-    $f('fis-est-kpis').innerHTML=kp('Inventário documentado (custo médio)',F(totVal),`${rows.filter(r=>+r.s.saldo>0).length} produto(s) com saldo`,'teal')+kp('Declarado no Catálogo (a custo)',F(totDecl),'estoque_atual × custo — referência, não fato','')+kp('Produtos com entradas sem lastro',semL,'recibo / sem documento',semL?'crit':'ok')+kp('Anúncio ativo sem saldo documentado',anunSem,'regra: ativo no ML = existe no ledger',anunSem?'crit':'ok');
+    $f('fis-est-kpis').innerHTML=kp('Inventário documentado (custo médio)',F(totVal),`${rows.filter(r=>+r.s.saldo>0).length} produto(s) com saldo`,'teal')+kp('Declarado no Catálogo (a custo)','—','campo de estoque físico indisponível —  não fato','')+kp('Produtos com entradas sem lastro',semL,'recibo / sem documento',semL?'crit':'ok')+kp('Anúncio ativo sem saldo documentado',anunSem,'regra: ativo no ML = existe no ledger',anunSem?'crit':'ok');
     const al=[]; if(!S.movs.some(m=>m.tipo==='abertura')) al.push(`<div class="fis-alert warn"><b>Saldo de abertura ainda não lançado.</b> Antes do corte (${CORTE.split('-').reverse().join('/')}) o estoque físico entra como abertura, item a item, com classificação de lastro. Sem isso o ledger não representa a realidade.</div>`); if(neg) al.push(`<div class="fis-alert crit"><b>${neg} produto(s) com saldo negativo</b> — saída lançada antes da entrada documentada.</div>`); $f('fis-est-alertas').innerHTML=al.join('');
-    $f('fis-est').innerHTML=rows.sort((a,b)=>(+b.s.saldo||0)-(+a.s.saldo||0)).map(r=>`<tr><td class="mono">${esc(r.p.codigo)}</td><td>${esc(r.p.produto||'')}</td><td class="n">${N(r.s.entradas)}</td><td class="n">${N(r.s.saidas)}</td><td class="n"><b style="color:${+r.s.saldo<0?'var(--ered)':'inherit'}">${N(r.s.saldo)}</b></td><td class="n ${r.decl>+r.s.saldo?'':''}" style="color:${r.decl>+r.s.saldo?'var(--eamber)':'inherit'}">${N(r.decl)}</td><td class="n">${F(r.cm)}</td><td class="n">${F(r.val)}</td><td>${r.lastroPct==null?'<span class="fis-tag">—</span>':`<span class="fis-tag ${r.lastroPct>=1?'ok':'crit'}">${P(r.lastroPct)} regular</span>`}</td><td>${r.anun?`<span class="fis-tag ${+r.s.saldo>0?'ok':'crit'}">ativo</span>`:''}</td></tr>`).join('')||`<tr><td colspan="10" class="fis-muted">Sem produtos.</td></tr>`;
+    $f('fis-est').innerHTML=rows.sort((a,b)=>(+b.s.saldo||0)-(+a.s.saldo||0)).map(r=>`<tr><td class="mono">${esc(r.p.codigo)}</td><td>${esc(r.p.produto||'')}</td><td class="n">${N(r.s.entradas)}</td><td class="n">${N(r.s.saidas)}</td><td class="n"><b style="color:${+r.s.saldo<0?'var(--ered)':'inherit'}">${N(r.s.saldo)}</b></td><td class="n ${r.decl>+r.s.saldo?'':''}" style="color:${r.decl>+r.s.saldo?'var(--eamber)':'inherit'}">${r.decl==null?'—':N(r.decl)}</td><td class="n">${F(r.cm)}</td><td class="n">${F(r.val)}</td><td>${r.lastroPct==null?'<span class="fis-tag">—</span>':`<span class="fis-tag ${r.lastroPct>=1?'ok':'crit'}">${P(r.lastroPct)} regular</span>`}</td><td>${r.anun?`<span class="fis-tag ${+r.s.saldo>0?'ok':'crit'}">ativo</span>`:''}</td></tr>`).join('')||`<tr><td colspan="10" class="fis-muted">Sem produtos.</td></tr>`;
     const pn=Object.fromEntries(S.produtos.map(p=>[p.codigo,p.produto])); $f('fis-est-mov').innerHTML=S.movs.slice(0,200).map(m=>`<tr><td class="mono">${m.data_mov}</td><td>${esc(m.produto_codigo)} <span class="fis-muted">${esc(pn[m.produto_codigo]||'')}</span></td><td><span class="fis-tag ${m.qtd>0?'teal':'warn'}">${m.tipo}</span></td><td class="n">${N(m.qtd)}</td><td class="n">${F(m.custo_unit)}</td><td class="fis-muted">${m.documento_id?'doc #'+m.documento_id:''}${m.venda_id?' venda #'+m.venda_id:''}${m.obs?' · '+esc(m.obs):''}</td><td><span class="fis-tag ${m.lastro==='regular'?'ok':'crit'}">${m.lastro}</span></td><td><button class="fis-btn xs d" onclick="fiscal.anularMov(${m.id})">anular</button></td></tr>`).join('')||`<tr><td colspan="8" class="fis-muted">Nenhum movimento.</td></tr>`;
   }
-  function abrirSaldos(){
-    if(!S.sqlOk) return toast('Aplique o SQL do módulo antes.',true);
-    const ja=new Set(S.movs.filter(m=>m.tipo==='abertura').map(m=>m.produto_codigo)); const cand=S.produtos.filter(p=>p.ativo!==false&&(+p.estoque_atual||0)>0&&!ja.has(p.codigo));
-    if(!cand.length) return toast('Todos os produtos com estoque declarado já têm abertura lançada.');
-    modal({tit:'Saldo de abertura — estoque físico pré-corte',okLabel:'Lançar aberturas',html:`<div class="fis-muted" style="margin-bottom:8px">Conte fisicamente. Qtd e custo vêm do Catálogo como sugestão; corrija. Lastro: <b>regular</b> só se houver NF de entrada/DI para o item (vincule depois em Documentos); caso contrário <b>sem lastro</b>. Data do movimento: ${CORTE.split('-').reverse().join('/')} (dia do corte).</div>
-      <div class="fis-scroll" style="max-height:55vh"><table class="fis-t"><thead><tr><th>Código</th><th>Produto</th><th>Qtd física</th><th>Custo unit.</th><th>Lastro</th></tr></thead><tbody>${cand.map(p=>`<tr data-pc="${esc(p.codigo)}"><td class="mono">${esc(p.codigo)}</td><td>${esc(p.produto||'')}</td><td><input class="fis-in mono ab-q" value="${+p.estoque_atual}"></td><td><input class="fis-in mono ab-c" value="${(+p.custo||0).toFixed(2).replace('.',',')}"></td><td><select class="fis-in ab-l"><option value="sem_lastro">sem lastro</option><option value="regular">regular</option><option value="em_analise">em análise</option></select></td></tr>`).join('')}</tbody></table></div>`,
-      onOk:async b=>{ const movs=[...b.querySelectorAll('tr[data-pc]')].map(r=>({produto_codigo:r.dataset.pc,tipo:'abertura',qtd:parseBR(r.querySelector('.ab-q').value)||0,custo_unit:parseBR(r.querySelector('.ab-c').value)||0,data_mov:CORTE,competencia:CORTE,lastro:r.querySelector('.ab-l').value,obs:'saldo de abertura pré-corte'})).filter(m=>m.qtd>0); if(!movs.length) return 'Nenhuma quantidade > 0.'; const {error}=await sb.from('fis_estoque_mov').insert(movs); if(error) return error.message; toast(`${movs.length} abertura(s) lançada(s).`); await reload(); }});
-  }
+  function abrirSaldos(){toast('Estoque físico não informado; saldo de abertura exige contagem e lastro. Use registro manual documentado após conferência.',true);}
   function ajusteManual(){
     if(!S.sqlOk) return toast('Aplique o SQL do módulo antes.',true);
     const opts=S.produtos.slice().sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo))).map(p=>`<option value="${esc(p.codigo)}">${esc(p.codigo)} — ${esc(p.produto||'')}</option>`).join('');
@@ -10985,50 +10955,24 @@ window.fiscal = (function(){
     const an=anomalias(c); const cmv=vt.reduce((x,v)=>x+(+v.custo_total||0),0);
     return {c,rbt12:r,a,recML,recOut,recT,das,vendas:vt.length,canc,sin,entradas:ent.length,entradasVal:ent.reduce((x,d)=>x+(+d.valor_total||0),0),saidas:sai.length,saidasVal:sai.reduce((x,d)=>x+(+d.valor_total||0),0),dev:dev.length,inv,inv_sl,desp,cmv,anom:an,fech:S.fech.find(f=>f.competencia===c)};
   }
-  function renderFech(){
-    if(!$f('fis-fech-comp').options.length) fillCompSelect('fis-fech-comp',addM(compHoje(),-1));
-    const c=$f('fis-fech-comp').value; const x=calcFech(c);
-    const kp=(l,v,h,cls)=>`<div class="fis-kpi ${cls||''}"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${h||''}</div></div>`;
-    $f('fis-fech-kpis').innerHTML=kp('Receita bruta tributável',F(x.recT),`ML ${F(x.recML)} · outros ${F(x.recOut)}`,'teal')+kp('Alíquota efetiva',`${x.a.faixa}ª · ${P(x.a.efetiva)}`,`RBT12 ${F(x.rbt12)}`,'')+kp('DAS esperado',F(x.das),x.fech?.das_real!=null?`real ${F(x.fech.das_real)} · Δ ${F(+x.fech.das_real-x.das)}`:'aguardando DAS do contador',x.fech?.das_real!=null&&Math.abs(+x.fech.das_real-x.das)>Math.max(50,x.das*0.02)?'crit':'')+kp('Status',x.fech?x.fech.status.replace('_',' '):'aberto',x.fech?`fechado ${String(x.fech.fechado_em).slice(0,16).replace('T',' ')}`:'',x.fech?(x.fech.status==='fechado'?'ok':'warn'):'');
-    $f('fis-fech-ressalvas').innerHTML=x.anom.length?`<div class="fis-alert ${x.anom.some(y=>['venda_sem_nf','sem_lastro','saldo_neg'].includes(y.k))?'crit':'warn'}"><b>Ressalvas da competência (${x.anom.length}):</b><ul>${x.anom.map(y=>`<li>${y.t}</li>`).join('')}</ul></div>`:`<div class="fis-alert ok"><b>Sem ressalvas.</b></div>`;
-    const tr=(l,v)=>`<tr><td>${l}</td><td class="n">${v}</td></tr>`;
-    $f('fis-fech-tab').innerHTML=tr('Vendas tributáveis',x.vendas)+tr('Canceladas / devolvidas',x.canc)+tr('Com ocorrência (sinistro)',x.sin)+tr('NF-e saída registradas',`${x.saidas} · ${F(x.saidasVal)}`)+tr('NF-e entrada / DI / recibo',`${x.entradas} · ${F(x.entradasVal)}`)+tr('Devoluções',x.dev)+tr('CMV das vendas (custo_total)',F(x.cmv))+tr('Despesas operacionais',F(x.desp))+tr('Inventário documentado (custo médio)',F(x.inv))+tr('Unidades sem lastro no ledger',N(x.inv_sl));
-    $f('fis-fech-btn').textContent=x.anom.length?'Fechar com ressalvas':'Fechar competência'; $f('fis-fech-btn').disabled=!!x.fech&&x.fech.status!=='reaberto';
-    $f('fis-env-btn').disabled=!x.fech; $f('fis-fech-status').innerHTML=x.fech?`Snapshot #${x.fech.id} · ${x.fech.ressalvas.length} ressalva(s)${x.fech.enviado_contador_em?` · <b style="color:var(--eemerald)">enviado ao contador em ${String(x.fech.enviado_contador_em).slice(0,10)}</b>`:' · <b style="color:var(--eamber)">não enviado</b>'} · <button class="fis-btn xs" onclick="fiscal.reabrir(${x.fech.id})">reabrir</button>`:'Competência ainda não fechada.';
-    $f('fis-das-real').value=x.fech?.das_real!=null?(+x.fech.das_real).toFixed(2).replace('.',','):'';
-  }
-  async function fechar(){
-    if(!S.sqlOk) return toast('Aplique o SQL do módulo antes.',true);
-    const c=$f('fis-fech-comp').value; const x=calcFech(c); if(c>=compHoje()) return toast('Só se fecha competência encerrada.',true);
-    const snap={...x,fech:undefined,a:x.a,anom:undefined}; const row={competencia:c,status:x.anom.length?'fechado_ressalvas':'fechado',rbt12:x.rbt12,faixa:x.a.faixa,aliq_efetiva:x.a.efetiva,receita_ml:x.recML,receita_outros:x.recOut,receita_total:x.recT,das_esperado:x.das,inventario_valor:x.inv,ressalvas:x.anom,snapshot:snap,fechado_em:new Date().toISOString()};
-    const {error}=x.fech?await sb.from('fis_fechamento').update(row).eq('id',x.fech.id):await sb.from('fis_fechamento').insert(row); if(error) return toast(error.message,true); toast(`Competência ${lbl(c)} fechada${x.anom.length?' com ressalvas':''}.`); await reload();
-  }
-  async function reabrir(id){ modal({tit:'Reabrir competência',okLabel:'Reabrir',html:'<div>Reabrir mantém o snapshot anterior na auditoria. Um novo fechamento sobrescreve os números.</div>',onOk:async()=>{ const {error}=await sb.from('fis_fechamento').update({status:'reaberto'}).eq('id',id); if(error) return error.message; await reload(); }}); }
-  async function salvarDasReal(){ const c=$f('fis-fech-comp').value; const f=S.fech.find(x=>x.competencia===c); if(!f) return toast('Feche a competência antes de conciliar.',true); const v=parseBR($f('fis-das-real').value); if(v==null) return toast('Valor inválido.',true); const {error}=await sb.from('fis_fechamento').update({das_real:v}).eq('id',f.id); if(error) return toast(error.message,true); toast('DAS real gravado.'); await reload(); }
-  async function marcarEnviado(){ const c=$f('fis-fech-comp').value; const f=S.fech.find(x=>x.competencia===c); if(!f) return; const {error}=await sb.from('fis_fechamento').update({enviado_contador_em:new Date().toISOString()}).eq('id',f.id); if(error) return toast(error.message,true); toast('Marcado como enviado.'); await reload(); }
+  function renderFech(){if(!$f('fis-fech-comp').options.length)fillCompSelect('fis-fech-comp',addM(compHoje(),-1));const c=$f('fis-fech-comp').value;selectaIndex.fiscal(c.slice(0,7),'fis-fech-kpis');$f('fis-fech-ressalvas').textContent='Fechamento oficial bloqueado até conferência do PGDAS-D, DAS, NF-e e RBT12.';$f('fis-fech-tab').innerHTML='<tr><td>Documentos registrados no APP</td><td>'+S.docs.filter(d=>d.competencia===c).length+'</td></tr>';$f('fis-fech-btn').disabled=true;$f('fis-env-btn').disabled=true;$f('fis-das-real').disabled=true;$f('fis-fech-status').textContent='Não homologado; registros históricos preservados.';}
+  async function fechar(){toast('Fechamento oficial bloqueado: documentos pendentes.',true);}
+  async function reabrir(){toast('Reabertura legada bloqueada nesta versão.',true);}
+  async function salvarDasReal(){toast('DAS informado não comprova apuração ou pagamento. Use documentação oficial.',true);}
+  async function marcarEnviado(){toast('Envio ao contador deve ser documentado; fechamento pendente.',true);}
 
   function csv(rows,cols){ const e=v=>{ v=v==null?'':String(v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }; return cols.join(';')+'\n'+rows.map(r=>cols.map(k=>e(r[k])).join(';')).join('\n'); }
   async function gerarPacote(){
-    if(!S.loaded||!S.sqlOk) return toast('Base fiscal incompleta; recarregue antes de exportar.',true);
-    if(!window.JSZip) return toast('JSZip não carregou (CDN). Recarregue a página.',true);
-    const c=$f('fis-fech-comp').value; const x=calcFech(c); const zip=new JSZip(); const base=`selecta_fiscal_${c.slice(0,7)}`;
-    const vs=S.vendas.filter(v=>comp(v.data_solicitacao||'')===c).map(v=>({...v,nf_chave:S.docs.find(d=>d.venda_id===v.id&&d.tipo==='nfe_saida')?.chave||''}));
-    zip.file(`${base}/vendas.csv`,csv(vs,['id','canal','ml_pedido_id','data_solicitacao','status','ocorrencia','uf','produto_codigo','produto','quantidade','receita_bruta','custo_total','imposto_valor','nf_chave']));
-    const docs=S.docs.filter(d=>d.competencia===c); zip.file(`${base}/documentos.csv`,csv(docs,['id','tipo','chave','numero','serie','data_emissao','emitente_cnpj','emitente_nome','emitente_uf','dest_cnpj','valor_total','canal','venda_id','ml_pedido_id','lastro','origem_registro','xml_path']));
-    zip.file(`${base}/documento_itens.csv`,csv(S.itens.filter(i=>docs.some(d=>d.id===i.documento_id)),['documento_id','n_item','cprod','xprod','ncm','cfop','qtd','un','vunit','vtotal','produto_codigo']));
-    zip.file(`${base}/estoque_movimentos.csv`,csv(S.movs.filter(m=>m.competencia===c),['id','data_mov','produto_codigo','tipo','qtd','custo_unit','documento_id','venda_id','lastro','obs']));
-    const pn=Object.fromEntries(S.produtos.map(p=>[p.codigo,p.produto])); zip.file(`${base}/inventario.csv`,csv(S.saldos.map(s=>({...s,produto:pn[s.produto_codigo]||'',valor:(+s.saldo>0&&s.custo_medio?+s.saldo*+s.custo_medio:0).toFixed(2)})),['produto_codigo','produto','entradas','saidas','saldo','custo_medio','valor','entradas_regulares','entradas_sem_lastro']));
-    zip.file(`${base}/receita_outros.csv`,csv(S.outros.filter(o=>o.competencia===c),['id','competencia','canal','tipo','valor','descricao']));
-    zip.file(`${base}/despesas_op.csv`,csv(S.despOp.filter(d=>comp(d.data||'')===c),['id','data','descricao','valor']));
-    zip.file(`${base}/fechamento.json`,JSON.stringify({competencia:c,gerado_em:new Date().toISOString(),build:'2026-08-22-A',rbt12:x.rbt12,faixa:x.a.faixa,aliq_nominal:x.a.nominal,deducao:x.a.deducao,aliq_efetiva:x.a.efetiva,receita_ml:x.recML,receita_outros:x.recOut,receita_total:x.recT,das_esperado:x.das,vendas:x.vendas,canceladas:x.canc,sinistros:x.sin,nf_saida:x.saidas,nf_entrada:x.entradas,devolucoes:x.dev,cmv:x.cmv,despesas_op:x.desp,inventario_valor:x.inv,unidades_sem_lastro:x.inv_sl,ressalvas:x.anom,status:x.fech?.status||'aberto'},null,2));
-    // PDF resumo
-    try{ const {jsPDF}=window.jspdf; const doc=new jsPDF(); doc.setFontSize(14); doc.text(`Selecta Solution · Fechamento fiscal ${lbl(c)}`,14,16); doc.setFontSize(9); doc.text(`CNPJ ${fmtCnpj(CNPJ_SELECTA)} · Simples Nacional Anexo I · gerado ${new Date().toLocaleString('pt-BR')} · status ${x.fech?.status||'aberto'}`,14,22);
-      doc.autoTable({startY:28,head:[['Indicador','Valor']],body:[['RBT12 (12 meses anteriores)',F(x.rbt12)],['Faixa / nominal / dedução',`${x.a.faixa}ª / ${P(x.a.nominal)} / ${F(x.a.deducao)}`],['Alíquota efetiva',P(x.a.efetiva)],['Receita bruta ML',F(x.recML)],['Receita outros canais',F(x.recOut)],['Receita bruta total',F(x.recT)],['DAS esperado',F(x.das)],['Vendas tributáveis / canceladas / sinistros',`${x.vendas} / ${x.canc} / ${x.sin}`],['NF-e saída / entrada / devolução',`${x.saidas} / ${x.entradas} / ${x.dev}`],['CMV das vendas',F(x.cmv)],['Despesas operacionais',F(x.desp)],['Inventário documentado',F(x.inv)],['Unidades sem lastro',N(x.inv_sl)]],styles:{fontSize:8}});
-      if(x.anom.length) doc.autoTable({startY:doc.lastAutoTable.finalY+6,head:[['Ressalvas']],body:x.anom.map(a=>[a.t]),styles:{fontSize:8},headStyles:{fillColor:[180,60,60]}});
-      zip.file(`${base}/fechamento.pdf`,doc.output('arraybuffer')); }catch(e){ console.warn('pdf',e); }
-    // XMLs
-    let nx=0; for(const d of docs.filter(d=>d.xml_path)){ try{ const {data,error}=await sb.storage.from('fis-xml').download(d.xml_path); if(!error&&data){ zip.file(`${base}/xml/${d.tipo}/${d.chave}.xml`,await data.arrayBuffer()); nx++; } }catch(_e){} }
-    const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`${base}.zip`; document.body.appendChild(a); a.click(); a.remove(); toast(`Pacote gerado: ${docs.length} doc(s), ${nx} XML(s).`);
+    if(!S.loaded||!S.sqlOk||!window.JSZip)return toast('Base ou biblioteca de exportação indisponível.',true);
+    try{const c=$f('fis-fech-comp').value,p=await selectaIndex.painel(c.slice(0,7)),zip=new JSZip(),base='selecta_fiscal_'+c.slice(0,7)+'_PENDENTE';
+      const ml=S.vendas.filter(v=>v.data_solicitacao&&ecomVendas._spKey(new Date(v.data_solicitacao)).slice(0,7)===c.slice(0,7));
+      const shp=await selectaLerTudo('ecom_shopee_vendas','id,pedido_id,data_solicitacao,status,ocorrencia,produto_codigo,quantidade,receita_bruta,custo_total,nf_chave',q=>q.gte('data_solicitacao',c).lt('data_solicitacao',addM(c,1)));
+      zip.file(base+'/LEIA-ME.txt','Pacote de conferência. NÃO é fechamento oficial, nem declaração fiscal. Dados locais, sujeitos à validação do contador.');
+      zip.file(base+'/controle_fiscal.json',JSON.stringify(p.fiscal,null,2));zip.file(base+'/vendas_ml.csv',csv(ml,['id','ml_pedido_id','data_solicitacao','status','ocorrencia','produto_codigo','quantidade','receita_bruta','custo_total']));zip.file(base+'/vendas_shopee.csv',csv(shp,['id','pedido_id','data_solicitacao','status','ocorrencia','produto_codigo','quantidade','receita_bruta','custo_total','nf_chave']));
+      const docs=S.docs.filter(d=>d.competencia===c);zip.file(base+'/documentos.json',JSON.stringify(docs,null,2));zip.file(base+'/itens.json',JSON.stringify(S.itens.filter(i=>docs.some(d=>d.id===i.documento_id)),null,2));zip.file(base+'/movimentos.json',JSON.stringify(S.movs.filter(x=>x.competencia===c),null,2));zip.file(base+'/inventario.json',JSON.stringify(S.saldos,null,2));zip.file(base+'/receitas_manuais.json',JSON.stringify(S.outros.filter(x=>x.competencia===c),null,2));zip.file(base+'/despesas.json',JSON.stringify(S.despOp.filter(x=>comp(x.data||'')===c),null,2));
+      const falhas=[];for(const d of docs.filter(x=>x.xml_path)){const r=await sb.storage.from('fis-xml').download(d.xml_path);if(r.error||!r.data)falhas.push(d.id);else zip.file(base+'/xml/'+String(d.id)+'.xml',await r.data.arrayBuffer());}zip.file(base+'/xml_pendencias.json',JSON.stringify(falhas));
+      const blob=await zip.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=base+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Pacote de conferência gerado; não homologado.');
+    }catch(e){toast('Exportação bloqueada: '+(e.message||e),true);}
   }
 
   /* ---------- navegação ---------- */
@@ -11086,17 +11030,20 @@ const shopeeTab={
     if(!(preco>0)||!this.taxas.length) return null;
     const fx=this.taxas.find(t=>preco>=Number(t.faixa_min)&&(t.faixa_max==null||preco<=Number(t.faixa_max)));
     if(!fx) return null;
-    const pct=Number(fx.comissao_pct)+(campanha?2.5:0);
-    const total=Math.round((preco*pct/100+Number(fx.taxa_fixa))*100)/100;
+    const basePct=selectaPrec.num(fx.comissao_pct); if(basePct==null||basePct<0) return null;
+    const pct=basePct+(campanha?2.5:0);
+    const fixa=selectaPrec.num(fx.taxa_fixa); if(fixa==null||fixa<0||!Number.isFinite(pct)||pct<0||pct>100) return null;
+    const total=selectaPrec.r2(selectaPrec.pct(preco,pct)+fixa);
     return {pct,fixa:Number(fx.taxa_fixa),total,rotulo:fx.rotulo,min:Number(fx.faixa_min)};
   },
   // ---------- MARGEM: unica conta do modulo (regua da casa, espelho da _simMargem do ML) ----------
   // pv = preco valido (promocao governa) · frete dif = 0 no simulador (sem tabela de frete Shopee)
-  margemDe(pv,campanha,custo){
+  margemDe(pv,campanha,custo,freteDiferencial=0){
     const t=this.tarifa(pv,campanha); if(!t||typeof custo!=='number'||!Number.isFinite(custo)||!(custo>0)||!(pv>0)) return null;
-    const colchao=pv*this.FIXOS.COLCHAO_PRECIFICACAO, imposto=pv*this.FIXOS.IMPOSTO;
-    const lucro=pv-t.total-custo-colchao-imposto, pct=lucro/pv*100;
-    return {t,colchao,imposto,lucro,pct,libera:pct>=this.FIXOS.PISO};
+    const frete=selectaPrec.num(freteDiferencial); if(frete==null||frete<0) return null;
+    const colchao=0, imposto=selectaPrec.pct(pv,7.5);
+    const lucro=selectaPrec.r2(pv-t.total-custo-imposto-selectaPrec.r2(frete)), pct=lucro/pv*100;
+    return {t,colchao,imposto,lucro,pct,freteDiferencial:selectaPrec.r2(frete),libera:pct>=this.FIXOS.PISO};
   },
   seloHtml(m){ if(!m) return ''; return m.libera?'<span class="selo lib">LIBERADO</span>':'<span class="selo neg">NEGADO</span>'; },
   quem(){ return (typeof state!=='undefined'&&state.user&&state.user.email)||null; },
@@ -11199,7 +11146,7 @@ const shopeeTab={
     const cor=m.pct>=10?'var(--eemerald)':m.pct>=5?'var(--eamber)':'var(--ered)';
     box.innerHTML='<b style="color:'+cor+';font-size:14px">'+m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</b>'
       +'<span style="color:'+cor+'">'+F(m.lucro)+' líq.</span>'
-      +'<span class="faint" style="font-size:11px;color:var(--emuted2)">tarifa '+F(m.t.total)+' ('+esc(m.t.rotulo)+')'+(this.num(g('shp-al-promo').value)>0?' · promo':'')+' · frete dif. 0</span>'
+      +'<span class="faint" style="font-size:11px;color:var(--emuted2)">tarifa '+F(m.t.total)+' ('+esc(m.t.rotulo)+')'+(this.num(g('shp-al-promo').value)>0?' · promo':'')+' · cenário sem frete adicional (R$ 0 previsto)</span>'
       +this.seloHtml(m);
     const f=this.fronteira(pv,camp); if(f){ warn.className='warnline '+f.tipo; warn.textContent=f.msg; }
   },
@@ -11255,7 +11202,7 @@ const shopeeTab={
     const rod=this._g('shp-an-pausados'); if(rod) rod.textContent=nPaus?(nPaus+' anúncio(s) fora da análise — Reativar no Controle devolve à mesa com o histórico'):'';
     if(!ativos.length){ tb.innerHTML='<tr><td colspan="7" style="color:var(--emuted)">Nenhum anúncio ativo.</td></tr>'; return; }
     tb.innerHTML=this._anOrdenados().map((r,i)=>{
-      const a=r.a, pv=this.pvDe(a), m=this.margemDe(pv,!!a.campanha,this.custos[a.codigo]);
+      const a=r.a, pv=this.pvDe(a), m=this.margemDe(pv,!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a));
       const marg=m?(m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% '+this.seloHtml(m)):'—';
       const n=this.histDo(a.id).length;
       return '<tr class="'+(r.verde?'verde':'')+'" data-anrow="'+a.id+'"><td class="n">'+(i+1)+'</td>'
@@ -11323,7 +11270,7 @@ const shopeeTab={
     const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
     const linhas=lista.map(a=>{
       const ativo=a.ativo!==false, ci=this._infoAnuncio(a),pv=(a.preco!=null&&a.preco!==''?this.pvDe(a):NaN),custo=this.custos[a.codigo];
-      const m=this.margemDe(pv,!!a.campanha,custo),pct=m?m.pct:null;
+      const m=this.margemDe(pv,!!a.campanha,custo,selectaIndex.shopeeFrete(a)),pct=m?m.pct:null;
       const n=this.histDo(a.id).length,edit=this.ctlEditId===a.id?this.ctlEditHtml(a):'';
       const cor=pct==null?'var(--emuted2)':pct>=10?'var(--eemerald)':pct>=5?'var(--eamber)':'var(--ered)';
       const status=(!ativo?'ENCERRADO':a.pausado?'PAUSADO':a.preco_promocao?'PROMO':'');
@@ -11342,7 +11289,7 @@ const shopeeTab={
     }).join('');
     box.innerHTML=cols+(linhas||'<div class="ph">Nenhum anúncio encontrado.</div>');
     const audit=this._g('shp-ct-audit');
-    if(audit){ const visiveis=lista.filter(a=>a.ativo!==false); const bad=visiveis.filter(a=>!this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo])); audit.textContent=bad.length?'⚠ '+bad.length+' margem(ns) sem validação':'✓ '+visiveis.length+' margem(ns) recalculadas · PTAX'; audit.style.color=bad.length?'var(--eamber)':'var(--eemerald)'; }
+    if(audit){ const visiveis=lista.filter(a=>a.ativo!==false); const bad=visiveis.filter(a=>!this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a))); audit.textContent=bad.length?'⚠ '+bad.length+' margem(ns) sem validação':'✓ '+visiveis.length+' margem(ns) recalculadas · PTAX'; audit.style.color=bad.length?'var(--eamber)':'var(--eemerald)'; }
     if(this.ctlEditId!=null){ this.ctlSim(); const a=this.anuncios.find(x=>x.id===this.ctlEditId); if(a) this.echoProduto(a.codigo,'shp-ct-echo','prodCt'); }
   },
   // BUILD 2026-09-15-K: espelho do exportarControleMd do ML — lista da tela, margem do motor (margemDe), sem calculo paralelo
@@ -11350,7 +11297,7 @@ const shopeeTab={
     const flt=(this.ctlFiltro||'').trim().toLowerCase();
     const lista=this.anuncios.filter(a=>!flt||String(a.codigo||'').toLowerCase().includes(flt));
     const F=v=>'R$ '+this.fmt(v); const cel=x=>String(x==null?'':x).replace(/\|/g,'\\|').replace(/\n/g,' ');
-    const linhas=lista.map(a=>{ const pv=this.pvDe(a), custo=this.custos[a.codigo], m=this.margemDe(pv,!!a.campanha,custo), ci=this._infoAnuncio(a);
+    const linhas=lista.map(a=>{ const pv=this.pvDe(a), custo=this.custos[a.codigo], m=this.margemDe(pv,!!a.campanha,custo,selectaIndex.shopeeFrete(a)), ci=this._infoAnuncio(a);
       return '| '+[cel(a.codigo),cel(a.shopee_item_id||'—'),cel(a.titulo),(a.pausado?'pausado':'ativo'),ci.txt,F(a.preco),(a.preco_promocao?F(a.preco_promocao):'—'),(a.campanha?'sim':'não'),
         m?(m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% · '+F(m.lucro)+' · '+(m.libera?'LIBERADO':'NEGADO')):'—',
         (custo!=null?F(custo):'—'),m?(m.t.rotulo+' · '+m.t.pct+'% + '+F(m.t.fixa)+' = '+F(m.t.total)):'—',m?F(m.imposto):'—'].join(' | ')+' |'; }).join('\n');
@@ -11405,10 +11352,10 @@ const shopeeTab={
     const promoRaw=(g('shp-ct-promo').value||'').trim(); let promoErr=null;
     if(promoRaw!==''&&!(pr>0)) promoErr='promoção inválida'; else if(pr>0&&p>0&&pr>=p) promoErr='promoção deve ser menor que o preço';
     const wrap=m=>m?{ok:true,...m}:{ok:false,reason:(typeof custo==='number'&&custo>0)?'sem tabela de tarifas ou preço inválido':'custo USD/PTAX não encontrado no Catálogo'};
-    const rC=(p>0)?wrap(this.margemDe(p,camp,custo)):{ok:false,reason:'preço inválido'};
+    const rC=(p>0)?wrap(this.margemDe(p,camp,custo,selectaIndex.shopeeFrete(a))):{ok:false,reason:'preço inválido'};
     const promoAtiva=(promoRaw!=='');
     const semAlt=Math.abs(p-Number(a.preco))<=0.004&&camp===!!a.campanha&&((promoRaw==='')===(a.preco_promocao==null))&&(promoRaw===''||Math.abs(pr-Number(a.preco_promocao))<=0.004); // BUILD 2026-09-20-A: form igual ao gravado — sem decisao de preco o Salvar segue habilitado (correcao de Item ID)
-    const rP=promoErr?{ok:false,reason:promoErr}:(promoAtiva?wrap(this.margemDe(pr,camp,custo)):null);
+    const rP=promoErr?{ok:false,reason:promoErr}:(promoAtiva?wrap(this.margemDe(pr,camp,custo,selectaIndex.shopeeFrete(a))):null);
     this._ctlPaint('data-shpmgc',rC,!promoAtiva); this._ctlPaint('data-shpmgp',rP,promoAtiva);
     const efet=promoAtiva?rP:rC, pv=promoAtiva?pr:p;
     const fx=g('shp-ct-faixa'); if(fx){ const t=(pv>0)?this.tarifa(pv,camp):null; fx.textContent=t?(t.rotulo+' · '+t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(t.fixa)):'—'; }
@@ -11425,7 +11372,7 @@ const shopeeTab={
         +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">R$ '+this.fmt(custo)+'</span>'
         +'<span class="k">tarifa ('+this.esc(efet.t.rotulo)+')</span><span class="vv">'+efet.t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(efet.t.fixa)+' = R$ '+this.fmt(efet.t.total)+'</span>'
         +'<span class="k">imposto</span><span class="vv">'+(this.FIXOS.IMPOSTO*100)+'% · R$ '+this.fmt(efet.imposto)+'</span>'
-        +'<span class="k">frete dif.</span><span class="vv">R$ 0,00</span>'
+        +'<span class="k">frete dif. previsto</span><span class="vv">R$ 0,00 (cenário, não confirmado)</span>'
         +'</div>'; } else meta.innerHTML='<div class="meta-grid"><span class="k">'+this.esc((efet&&efet.reason)||'—')+'</span></div>'; }
     const btn=g('shp-ct-save'), msg=g('shp-ct-msg'), ovrLbl=g('shp-ct-ovrlbl'), ovrEl=g('shp-ct-ovr');
     if(!efet||!efet.ok){ if(msg){ msg.className='hintline err'; msg.textContent=(efet&&efet.reason)||'dado incompleto'; } if(btn){ if(semAlt) btn.removeAttribute('disabled'); else btn.setAttribute('disabled',''); } if(ovrLbl) ovrLbl.style.display='none'; return {ok:false,promoAtiva,pv,camp,p,pr:promoAtiva?pr:null}; } // BUILD 2026-09-20-A: semAlt mantem Salvar
@@ -11463,7 +11410,7 @@ const shopeeTab={
       if(!st||!st.ok){ msg.className='hintline err'; msg.textContent=(st&&st.pct!=null)?('NEGADO — margem '+st.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% abaixo do piso de 10%.'):'dado incompleto — gravação bloqueada'; return; }
       m=st.m; if(st.override) motivo='ABAIXO DO PISO ('+st.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%) — '+motivo;
     }
-    const mReg=m||this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo]); // BUILD 2026-09-20-A: margem registrada (vigente quando só Item ID — padrão do Encerrar)
+    const mReg=m||this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a)); // BUILD 2026-09-20-A: margem registrada (vigente quando só Item ID — padrão do Encerrar)
     try{
       const up={preco:p,preco_promocao:promoNova,campanha:camp};
       if(mudouItem) up.shopee_item_id=itemNovo; // BUILD 2026-09-20-A
@@ -11486,7 +11433,7 @@ const shopeeTab={
     const txt=estado?'Pausar este anúncio no sistema?\n\nOrdem: pause PRIMEIRO na Central Shopee, registre aqui DEPOIS.\nO vínculo com o produto é preservado (não é remoção).':'Reativar este anúncio?\n\nOrdem: reative PRIMEIRO na Central Shopee, registre aqui DEPOIS.';
     if(!confirm(txt)) return;
     try{ const r=await sb.from('ecom_shopee_anuncios').update({pausado:estado,pausado_em:estado?new Date().toISOString():null}).eq('id',id); if(r.error) throw r.error;
-      const mP=this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo]);
+      const mP=this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a));
       const rl=await sb.from('ecom_shopee_anuncio_alteracao').insert({anuncio_id:id,codigo:a.codigo,shopee_item_id:a.shopee_item_id||null,por:this.quem(),
         margem_pior_zona_pct:mP?Math.round(mP.pct*100)/100:null,campo:'pausado',preco_anterior:null,preco_novo:null,motivo:estado?'Anúncio PAUSADO (executado na Shopee antes do registro)':'Anúncio REATIVADO (executado na Shopee antes do registro)'});
       if(rl.error) console.warn('log pausa:',rl.error.message);
@@ -11499,7 +11446,7 @@ const shopeeTab={
     if(motivo==null) return; if(motivo.trim().length<3){ this.toast('Motivo é obrigatório (mínimo 3 caracteres).',true); return; } // BUILD 2026-09-15-K
     try{
       const {error}=await sb.from('ecom_shopee_anuncios').update({ativo:false}).eq('id',id); if(error) throw error;
-      const mEnc=this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo]);
+      const mEnc=this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a));
       const rl=await sb.from('ecom_shopee_anuncio_alteracao').insert({anuncio_id:id,codigo:a.codigo,shopee_item_id:a.shopee_item_id||null,por:this.quem(),
         margem_pior_zona_pct:mEnc?Math.round(mEnc.pct*100)/100:null,campo:'encerrado',preco_anterior:null,preco_novo:null,motivo:motivo.trim()});
       if(rl.error) this.toast('Encerrado, mas o histórico falhou: '+rl.error.message,true); else this.toast('Anúncio encerrado.');
@@ -11819,6 +11766,7 @@ const shopeeTab={
     await this.reloadVendas();
     msg.className=erros.length?'hintline err':'hintline ok';
     msg.textContent=(erros.length?'⚠ '+erros.join(' · ')+' — ':'✓ ')+ins+' linha(s) nova(s), '+at+' atualizada(s).';
+    if(ins||at)await selectaIndex.afterImport();
   },
   renderImpInfo(){ const m=this._g('shp-imp-msg'); if(!m||this._imp||m.className.indexOf('err')>=0||m.className.indexOf('ok')>=0) return;
     const ts=this.vendas.map(v=>v.importado_em).filter(Boolean).sort().pop();
@@ -12210,6 +12158,7 @@ const finMpAntecipacao={
       ecomFinanceiro._fonteCache={t:0,d:null};
       this._pre=null; b.style.display='none';this.g('fin-mp-extrato-arquivo').value='';
       st.textContent='Extrato processado. Eventos idempotentes, sem sobrescrever históricos. Confira o balancete mensal.';
+      await selectaIndex.afterImport();
       if(typeof finMacro!=='undefined')await finMacro.load();
     }catch(e){st.textContent='Erro: '+(e.message||e)+'. Reimporte o mesmo CSV após corrigir; a chave SOURCE_ID impede duplicação.';}
     finally{this._busy=false;b.disabled=false;}
@@ -12248,7 +12197,7 @@ const finMacro={
   },
   limpar(){this._seq++;this.loaded=false;this._clear('Aguardando acesso autorizado.');finDespesas.close();this.selectPane('bal');},
   _validate(p,m){
-    if(!p||p.versao!=='SELECTA-FIN-V1'||p.competencia!==m+'-01')throw Error('Resposta RPC inválida ou competência divergente.');
+    if(!p||p.versao!=='SELECTA-FIN-V2'||p.competencia!==m+'-01')throw Error('Resposta RPC inválida ou competência divergente.');
     for(const k of ['receita_comercial','financeiro','qualidade','cobertura_fiscal','referencia_tributaria']){
       if(!Object.prototype.hasOwnProperty.call(p,k))throw Error('Resposta RPC incompleta: '+k);
       if(p[k]!=null&&p[k].competencia!==m+'-01')throw Error('Competência divergente: '+k);
@@ -12276,14 +12225,14 @@ const finMacro={
     const rows=G('01 · Receitas')+R('Mercado Livre',canal(f.receita_ml,f.disponibilidade_ml))+R('Shopee',canal(f.receita_shopee,f.disponibilidade_shopee))+R('Receita comercial dos marketplaces',F(f.receita_marketplaces),'fin-c-total')+R('Receita pendente de apuração (fora do subtotal)',F(f.receita_pendente_consolidada),'fin-c-warn')+R('Receita considerada',F(base),'fin-c-total')
       +G('02 · Custos e despesas comerciais')+R('(−) CMV consolidado',F(f.cmv_consolidado))+R('(−) Tarifas ML (incl. fretes registrados)',F(f.tarifas_ml))+R('(−) Tarifas Shopee',F(f.tarifas_shopee))+R('(−) Frete adicional Shopee',F(f.frete_shopee))+R('(−) Perdas ML registradas',F(f.perdas_registradas_ml))
       +G('03 · Despesas operacionais e financeiras')+R('(−) Despesas manuais sem DAS (incl. juros manuais)',F(f.despesas_sem_das))+R('(−) Antecipações MP identificadas',F(f.antecipacao_identificada))
-      +G('04 · Tributos')+R('(−) DAS apurado e validado',F(f.imposto_apurado_validado));
+      +G('04 · Ajustes residuais e tributos')+R('Ajustes RET03 / RET05 (já incluídos no subtotal)',F(p.motor_gerencial?Number(p.motor_gerencial.ajuste_ret03)+Number(p.motor_gerencial.ajuste_ret05):null))+R('(−) DAS apurado e validado',F(f.imposto_apurado_validado));
     this._g('fn-termometro').innerHTML=head+T(rows)+'<div class="fin-c-result"><div class="fin-c-muted">Subtotal parcial antes dos tributos</div><div class="fin-c-flex"><div class="fin-c-value '+(Number(subtotal)<0?'neg':'')+'">'+E(F(subtotal))+'</div><strong>'+E(margem)+'</strong></div><p class="fin-c-muted">Percentual sobre a receita considerada. Não é margem líquida homologada.</p><div class="fin-c-flex" style="border-top:1px solid #354860;padding-top:12px"><strong>Lucro líquido homologado</strong><strong>'+E(F(f.lucro_homologado))+'</strong></div></div><p class="fin-c-muted">— = indisponível ou não apurado. Despesas e tributos dependem de conciliação; receitas externas e devoluções Shopee a conciliar não são incluídas automaticamente.</p><button type="button" class="fin-c-btn" data-fin-open="aud">Consultar pendências de fechamento →</button>';
-    this._g('fm-fiscal').innerHTML='<h3>Apuração tributária</h3>'+T(G('Dados oficiais')+R('Receita tributável validada',F(t?.receita_tributavel_validada))+R('RBT12 oficial validado',F(t?.rbt12_oficial_validado))+R('Alíquota efetiva oficial',t?.aliquota_efetiva_validada==null?'—':pct(Number(t.aliquota_efetiva_validada)*100))+R('DAS apurado',F(f.imposto_apurado_validado))+R('DAS pago',F(f.imposto_pago_validado))+R('DAS manual informado · não validado',F(f.das_informado))+G('Referência comercial · não homologada')+R('RBT12 comercial disponível',F(t?.rbt12_marketplaces_referencia))+R('Histórico comercial disponível',t?.meses_presentes==null?'—':N(t.meses_presentes)+' / 12 meses')+R('Faixa simulada',N(t?.faixa_simulada))+R('Alíquota simulada',t?.aliquota_efetiva_simulada==null?'—':pct(Number(t.aliquota_efetiva_simulada)*100))+R('DAS simulado',F(t?.das_cenario_comercial)))+'<p class="fin-c-muted">Simulações não compõem o resultado realizado. Documentos e fechamento continuam no módulo Fiscal principal, ainda legado.</p>';
+    this._g('fm-fiscal').innerHTML='<h3>Apuração tributária</h3>'+T(G('Dados oficiais')+R('Receita tributável validada',F(t?.receita_tributavel_validada))+R('RBT12 oficial validado',F(t?.rbt12_oficial_validado))+R('Alíquota efetiva oficial',t?.aliquota_efetiva_validada==null?'—':pct(Number(t.aliquota_efetiva_validada)*100))+R('DAS apurado',F(f.imposto_apurado_validado))+R('DAS pago',F(f.imposto_pago_validado))+R('DAS manual informado · não validado',F(f.das_informado))+G('Referência comercial · não homologada')+R('RBT12 comercial disponível',F(t?.rbt12_marketplaces_referencia))+R('Histórico comercial disponível',t?.meses_presentes==null?'—':N(t.meses_presentes)+' / 12 meses')+R('Faixa simulada',N(m<'2027-01'?t?.faixa_simulada:null))+R('Alíquota simulada',m>='2027-01'||t?.aliquota_efetiva_simulada==null?'—':pct(Number(t.aliquota_efetiva_simulada)*100))+R('DAS simulado',F(m<'2027-01'?t?.das_cenario_comercial:null)))+'<p class="fin-c-muted">Simulações não compõem o resultado realizado. Documentos e fechamento continuam no módulo Fiscal principal, ainda legado.</p>';
     const covers=[['Conciliação ML',q.dias_ml_conciliacao],['Extrato conta MP',q.dias_mp_extrato],['Extrato antecipações MP',q.dias_mp_antecipacao]].map(([l,x])=>{const d=q.dias_mes,v=x==null||d==null||Number(d)<=0?null:Math.max(0,Math.min(100,100*Number(x)/Number(d)));return '<div class="fin-c-cover"><div class="fin-c-flex"><span>'+E(l)+'</span><strong>'+E(cov(x,d))+'</strong></div>'+(v==null?'':'<div class="fin-c-track"><span class="'+(v===100?'full':'')+'" style="width:'+v+'%"></span></div>')+'</div>';}).join('');
     const avisos=[...new Set([...(Array.isArray(q.pendencias_consolidadas)?q.pendencias_consolidadas:[]),...(Array.isArray(q.ressalvas_financeiras)?q.ressalvas_financeiras:[]),...(Array.isArray(t?.ressalvas_tributarias)?t.ressalvas_tributarias:[])])];
     this._g('fm-auditoria').innerHTML='<h3>Cobertura e encerramento mensal</h3>'+covers+T(G('Pendências e evidências')+R('Registros ML com dados pendentes',N(q.pendentes_ml))+R('Registros Shopee com dados pendentes',N(q.pendentes_shopee))+R('Entregues ML sem data',N(q.entregues_sem_data_ml))+R('Perdas ML pendentes',N(q.perdas_pendentes_ml))+R('Custo devoluções Shopee · a conciliar',F(f.custo_devolucoes_shopee))+R('Receitas manuais de outros canais · separadas',F(f.receita_manual_outros))+R('Despesas sem comprovante',N(q.despesas_sem_comprovante))+R('NF-e candidatas / registros enviados ou entregues',n?N(n.vendas_com_nfe_candidata)+' / '+N(n.registros_vendas):'—')+R('Receita fiscal homologada',F(n?.receita_fiscal_homologada))+R('Evidência tributária',q.situacao_evidencia_tributaria||'—')+R('Conciliação ML',q.situacao_ml_conciliacao||'—')+R('Calendário',q.situacao_calendario||'—')+R('Homologação',q.situacao_homologacao||'—','fin-c-total'))+'<details class="fin-c-details"><summary>Ressalvas da auditoria ('+avisos.length+')</summary><ul>'+avisos.map(x=>'<li>'+E(x)+'</li>').join('')+'</ul></details><details class="fin-c-details"><summary>Detalhamento por canal e memória de cálculo</summary>'+T(R('Receita considerada ML',F(f.receita_completa_ml))+R('Receita considerada Shopee',F(f.receita_completa_shopee))+R('Subtotal parcial ML antes dos tributos',F(f.subtotal_ml_antes_imposto))+R('Resultado comercial Shopee antes dos tributos',F(f.resultado_comercial_shopee_antes_imposto))+R('Total tarifas e fretes considerados',F(f.tarifas_consolidadas))+R('Resultado após tributos validado',F(f.resultado_consolidado_apos_tributos)))+'</details>';
     this._g('fm-global-status').textContent='';
-    this._g('fm-nota').textContent='SELECTA-FIN-V1 · Competência da venda em Brasília; antecipação pelo mês da cobrança. Sem provisões comerciais no subtotal.';
+    this._g('fm-nota').textContent='SELECTA-FIN-V2 · Competência da venda em Brasília; antecipação pelo mês da cobrança. Sem provisões comerciais no subtotal.';
     this._g('fin-mp-extrato-mes').textContent='Antecipações identificadas: '+F(f.antecipacao_identificada)+' · '+N(f.eventos_antecipacao)+' evento(s). Cobertura: '+cov(q.dias_mp_antecipacao,q.dias_mes)+'.';
   },
   _renderDespesas(d,m){
@@ -12303,7 +12252,7 @@ const finMacro={
     this.loaded=false;this._clear('Consultando motor auditado…');
     if(!uid){this._clear('Sessão não autenticada.');return;}
     try{
-      const {data,error}=await sb.rpc('selecta_fin_painel_v1',{p_competencia:m+'-01'});
+      const {data,error}=await sb.rpc('selecta_fin_painel_v2',{p_competencia:m+'-01'});
       if(!current())return;
       if(error)throw error;
       const disponivel=this._validate(data,m);
@@ -12659,6 +12608,53 @@ const finOps={
       else if(a==='fechar-slot'){ const s=this._g('fop-slot'); if(s) s.innerHTML=''; } }); }
 };
 // AUDIT-APP-13: finOps mantido inerte para reversao controlada: sem wire, load ou exportacao global.
+
+// INDEX-FINAL RC1 — integração local, sem chamadas novas ML/MP.
+const selectaIndex={
+  data:null, epoch:0, busy:false, pending:null, seq:0,
+  esc(v){return String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));},
+  money(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});},
+  pct(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';},
+  today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());},
+  month(){return this.today().slice(0,7);},
+  async rpc(acao,dados={}){const uid=state.user?.id,epoch=this.epoch;if(!uid)throw Error('Sessão não autenticada');const {data,error}=await sb.rpc('selecta_index_operacao_v1',{p_acao:acao,p_dados:dados});if(epoch!==this.epoch||state.user?.id!==uid)throw Error('Sessão alterada');if(error)throw error;return data;},
+  async fin(m){const uid=state.user?.id,epoch=this.epoch;if(!uid)throw Error('Sessão não autenticada');const {data,error}=await sb.rpc('selecta_fin_painel_v2',{p_competencia:m+'-01'});if(epoch!==this.epoch||state.user?.id!==uid)throw Error('Sessão alterada');if(error)throw error;finMacro._validate(data,m);return data;},
+  async painel(m=this.month()){const data=await this.rpc('painel',{competencia:m+'-01'});if(!data||data.versao!=='SELECTA-INDEX-V1'||data.competencia!==m+'-01'||!Array.isArray(data.anuncios)||!Array.isArray(data.vendas))throw Error('Contrato de auditoria inválido');return data;},
+  apply(data){this.data=data;ecom.reputacao=['verde','amarela','vermelha'].includes(data.reputacao)?data.reputacao:null;document.querySelectorAll('#ecom-rep .chip').forEach(x=>x.classList.toggle('active',x.dataset.r===ecom.reputacao));if(ecom.loaded){ecom.updateCtx();ecom.buildFreteRef();} },
+  async sync(){const seq=++this.seq;try{const p=await this.painel();if(seq===this.seq)this.apply(p);return p;}catch(e){if(seq===this.seq){this.data=null;ecom.reputacao=null;}console.warn('Condições comerciais indisponíveis:',e.message||e);return null;}},
+  clear(){this.epoch++;this.seq++;this.data=null;this.pending=null;this.busy=false;ecom.reputacao=null;for(const id of ['sel-index-aud','rl-kpis','rl-mensal','rl-query-result','shp-rl-kpis','fis-cron-kpis','fis-fech-kpis']){const el=document.getElementById(id);if(el)el.textContent='';}},
+  condition(canal,anuncio){return this.data?.anuncios.find(a=>a.canal===canal&&String(a.anuncio)===String(anuncio))||null;},
+  shopeeFrete(an){return this.condition('shopee',an?.shopee_item_id)?.frete_diferencial??null;},
+  async mutation(acao,dados){if(this.busy)throw Error('Gravação em andamento');const key=JSON.stringify([acao,dados]);if(this.pending&&this.pending.key!==key)throw Error('A tentativa anterior tem resultado incerto. Repita os mesmos dados antes de outra gravação.');const evento=this.pending?.evento||crypto.randomUUID();this.pending={key,evento};this.busy=true;const epoch=this.epoch;try{const r=await this.rpc(acao,{...dados,evento});if(epoch===this.epoch)this.pending=null;return r;}catch(e){if(epoch===this.epoch&&e.code&&/^(22|23|42)/.test(e.code))this.pending=null;throw e;}finally{if(epoch===this.epoch)this.busy=false;}},
+  async setRep(rep){const motivo=prompt('Confirme a reputação atual da conta no Mercado Livre. Motivo da declaração:');if(motivo==null)return;try{await this.mutation('reputacao',{reputacao:rep,motivo});await this.sync();ecom.render();ecomAlvo.renderAtivos?.();}catch(e){alert('Reputação não confirmada: '+(e.message||e));}},
+  async reprocessar(){const r=await this.rpc('reprocessar');if(!['OK','SEM_ALTERACAO'].includes(r?.status))throw Error('Auditoria: '+(r?.status||'resposta inválida'));return r;},
+  async afterImport(){try{await this.reprocessar();}catch(e){console.warn('Importação preservada; reprocessamento pendente:',e.message||e);alert('Importação preservada. Reprocessamento da auditoria pendente: '+(e.message||e));}},
+  async audit(m){const el=document.getElementById('sel-index-aud');if(!el)return;const token=(el._req||0)+1;el._req=token;el.textContent='Consultando auditoria local…';try{const p=await this.painel(m);if(el._req!==token)return;this.apply(p);this.renderAudit(el,p,m);}catch(e){if(el._req===token)el.textContent='Auditoria indisponível: '+(e.message||e);}},
+  renderAudit(el,p,m){const E=v=>this.esc(v),F=v=>this.money(v),P=v=>this.pct(v),a=p.atual||{},v=a.vendas||{},f=a.fontes||{},last=p.auditoria;const rows=(p.anuncios||[]).map((x,i)=>`<tr><td>${E(x.canal)} · ${E(x.sku)}</td><td>${E(x.anuncio)}</td><td>${F(x.preco)}</td><td>${E(x.desatualizado?'REVALIDAR':x.qualidade)}</td><td>${x.desatualizado?'—':P(x.margem)}</td><td>${E((x.alertas||[]).join(' · ')||'Sem alerta de cadastro')}</td><td><button type="button" class="fin-c-btn" data-idx-edit="${i}">Condições</button></td></tr>`).join('');
+    const vendas=p.vendas.map(x=>`<tr><td>${E(x.dia)}</td><td>${E(x.canal)} · ${E(x.pedido)}</td><td>${E(x.sku)}</td><td>${E(x.status)}</td><td>${F(x.receita)}</td><td>${F(x.lucro_previsto)}</td><td>${F(x.lucro_calculado_antes_tributos)}</td><td>${F(x.lucro_conciliado)}</td><td>${E(x.estado_documental)} / ${E(x.estado_recebimento)}<br>${E((x.alertas||[]).join(' · '))}</td></tr>`).join('');
+    el.innerHTML=`<h3>Auditoria permanente · ${E(a.inicio)} a ${E(a.fim)}</h3><p>Último registro: ${E(last?.registrado_em||'sem execução')} · ${E(last?.modo||'—')}. Rotina local às 06h.</p><p>Reputação manual: <strong>${E(p.reputacao||'Não declarada')}</strong> · ${E(a.anuncios?.ativos)} anúncios · ${E(v.registros)} registros de venda · ${E(v.conciliadas)} homologados.</p><p>Conciliação ML até ${E(f.ml_periodo_fim)} · Extrato MP até ${E(f.mp_extrato_periodo_fim)} · Antecipação até ${E(f.mp_antecipacao_periodo_fim)} · Última venda Shopee ${E(f.shopee_ultima_venda)}.</p><button type="button" class="fin-c-btn" data-idx-reprocess>Reprocessar localmente</button><span id="sel-index-status" role="status"></span><div id="sel-index-editor"></div><details class="fin-c-details" open><summary>O que ofertamos (${p.anuncios.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Canal / SKU</th><th>Anúncio</th><th>Preço</th><th>Versão</th><th>Margem prevista</th><th>Alertas</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table></div></details><details class="fin-c-details"><summary>Como foi vendido (${p.vendas.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Data</th><th>Pedido</th><th>SKU</th><th>Status</th><th>Receita</th><th>Previsto</th><th>Calculado antes dos tributos</th><th>Conciliado</th><th>Evidências e alertas</th></tr></thead><tbody>${vendas}</tbody></table></div></details><p>Versões incompletas e sem vínculo não comprovam margem. Não há rateio presumido de antecipação.</p>`;
+    el.onclick=async e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.hasAttribute('data-idx-edit')){this.edit(p.anuncios[Number(btn.dataset.idxEdit)],m);return;}if(btn.hasAttribute('data-idx-reprocess')){btn.disabled=true;try{await this.reprocessar();await this.audit(m);}catch(err){const st=document.getElementById('sel-index-status');if(st)st.textContent=err.message||String(err);}finally{btn.disabled=false;}}};
+  },
+  edit(a,m){if(!a)return;const el=document.getElementById('sel-index-editor'),E=v=>this.esc(v),isML=a.canal==='mercado_livre';if(!el)return;
+    el.innerHTML=`<form id="sel-index-form" class="fin-c-panel" style="margin:12px 0"><h3>${E(a.sku)} · ${E(a.anuncio)}</h3><p>Registro declaratório, não ativa campanhas nem altera preço na plataforma.</p>${isML?`<label>Afiliados <select name="afiliado_status" required><option value="">Selecione</option><option value="inativo">Inativo confirmado</option><option value="confirmado">Campanha ativa</option><option value="nao_informado">Não informado</option></select></label> <label>Comissão (%) <input name="afiliado_pct" type="number" min="0" max="100" step="0.0001" value="${E(a.afiliado_pct??'')}"></label>`:`<label>Frete diferencial Shopee (R$; zero somente se confirmado) <input name="frete_diferencial" type="number" min="0" step="0.01" value="${E(a.frete_diferencial??'')}"></label>`}<br><label>Motivo / fonte <input name="motivo" required minlength="3" maxlength="300"></label><br><button type="submit" class="fin-c-btn">Salvar condição</button></form><form id="sel-index-oferta" class="fin-c-panel"><h3>Registrar versão vigente</h3><p>Confirme primeiro as condições; preço e custo vêm do banco. Use apenas valores comprovados ou declarados explicitamente. A versão será prospectiva.</p>${isML?'<label>Frete ML confirmado para preço/reputação (R$) <input name="frete_valor" type="number" min="0" step="0.01" required></label> ':''}<label>Subsídio (R$) <input name="subsidio_valor" type="number" min="0" step="0.01" required ${isML?'':'max="0"'}></label> <label>Outros custos (R$) <input name="outros_custos" type="number" min="0" step="0.01" required></label><br><label>Motivo / fonte <input name="motivo" required minlength="3" maxlength="300"></label><br><button type="submit" class="fin-c-btn">Registrar oferta</button></form><p id="sel-index-edit-status" role="status"></p>`;
+    const cond=document.getElementById('sel-index-form');if(isML)cond.elements.afiliado_status.value=a.afiliado_status||'';
+    const send=async(form,acao,dados)=>{const st=document.getElementById('sel-index-edit-status'),b=form.querySelector('button');b.disabled=true;try{await this.mutation(acao,dados);await this.audit(m);}catch(e){if(st)st.textContent='Não confirmado: '+(e.message||e);}finally{b.disabled=false;}};
+    cond.onsubmit=e=>{e.preventDefault();const x=cond.elements,st=isML?x.afiliado_status.value:'nao_informado',pct=isML&&st==='confirmado'?selectaPrec.num(x.afiliado_pct.value):st==='inativo'?0:null;const fr=isML?null:selectaPrec.num(x.frete_diferencial.value);if(st==='confirmado'&&!(pct>0&&pct<=100)){document.getElementById('sel-index-edit-status').textContent='Informe comissão válida.';return;}send(cond,'condicao',{canal:a.canal,anuncio:a.anuncio,afiliado_status:st,afiliado_pct:pct,frete_diferencial:fr,motivo:x.motivo.value});};
+    const of=document.getElementById('sel-index-oferta');of.onsubmit=e=>{e.preventDefault();const x=of.elements;send(of,'oferta',{canal:a.canal,anuncio:a.anuncio,referencia:a.referencia,subsidio_valor:selectaPrec.num(x.subsidio_valor.value),outros_custos:selectaPrec.num(x.outros_custos.value),frete_valor:isML?selectaPrec.num(x.frete_valor.value):null,motivo:x.motivo.value});};
+  },
+  async canal(canal,m,root){const node=document.getElementById(root);if(!node)return;const seq=(node._req||0)+1;node._req=seq;const target=node.querySelector('tbody')||node;target.textContent='Consultando motor V2…';try{const p=await this.fin(m);if(node._req!==seq)return;const f=p.financeiro;if(!f){target.textContent='Sem base disponível';return;}const ml=canal==='mercado_livre',rows=ml? [['Receita comercial ML',f.receita_ml],['Receita considerada',f.receita_completa_ml],['Tarifas e fretes considerados',f.tarifas_ml],['CMV',f.cmv_ml],['Perdas registradas',f.perdas_registradas_ml],['Antecipações identificadas',f.antecipacao_identificada],['Subtotal parcial antes dos tributos',f.subtotal_ml_antes_imposto]]:[['Receita comercial Shopee',f.receita_shopee],['Receita considerada',f.receita_completa_shopee],['Tarifas',f.tarifas_shopee],['Frete diferencial',f.frete_shopee],['CMV',f.cmv_shopee],['Resultado comercial antes dos tributos',f.resultado_comercial_shopee_antes_imposto]];const html=rows.map(([k,v])=>`<tr><td>${this.esc(k)}</td><td class="n">${this.money(v)}</td></tr>`).join('')+'<tr><td colspan="2">SELECTA-FIN-V2 · resultado parcial, não conciliado; despesas comuns no Financeiro central.</td></tr>';target.innerHTML=target===node?'<table class="fin-c-table"><tbody>'+html+'</tbody></table>':html; }catch(e){if(node._req===seq)target.textContent='Motor V2 indisponível: '+(e.message||e);}},
+  async fiscal(m,root){const el=document.getElementById(root);if(!el)return;const seq=(el._req||0)+1;el._req=seq;el.textContent='Consultando controle fiscal…';try{const p=await this.painel(m);if(el._req!==seq)return;const f=p.fiscal;if(!f){el.textContent='Sem competência registrada; não presumir zero.';return;}const rows=[['Receita comercial (não tributável homologada)',this.money(f.receita_comercial_mes)],['RBT12 comercial de referência',this.money(f.rbt12_marketplaces_referencia)],['Meses ausentes',f.meses_ausentes],['DAS simulado 2026',this.money(f.das_cenario_2026)],['DAS oficialmente apurado',this.money(f.imposto_apurado_validado)],['DAS oficialmente pago',this.money(f.imposto_pago_validado)],['NF-e pendentes de vínculo',f.vendas_sem_nfe_candidata],['Evidências registradas',f.evidencias]];el.innerHTML='<div style="grid-column:1/-1;width:100%"><table class="fis-t"><tbody>'+rows.map(([k,v])=>`<tr><td>${this.esc(k)}</td><td class="n">${this.esc(v)}</td></tr>`).join('')+'</tbody></table><p>Não homologado · '+this.esc(f.regime_exigido)+'</p><ul>'+ (f.alertas||[]).map(x=>'<li>'+this.esc(x)+'</li>').join('')+'</ul></div>';}catch(e){if(el._req===seq)el.textContent='Controle fiscal indisponível: '+(e.message||e);}}
+};
+window.selectaIndex=selectaIndex;
+// Ações de relatório somente leitura. Não reaproveitar resultados de 4%/6% como DRE.
+const idxFinRender=finMacro._render.bind(finMacro);
+finMacro._render=function(p,m){idxFinRender(p,m);const a=this._g('fm-auditoria');if(a){a.insertAdjacentHTML('beforeend','<div id="sel-index-aud" class="fin-c-panel" style="margin-top:14px"></div>');selectaIndex.audit(m);}const f=this._g('fm-fiscal');if(f){f.insertAdjacentHTML('beforeend','<div id="sel-index-fiscal" class="fin-c-panel"></div>');selectaIndex.fiscal(m,'sel-index-fiscal');}};
+const idxEcomEnter=ecom.onEnter.bind(ecom);ecom.onEnter=async function(){await selectaIndex.sync();return idxEcomEnter();};
+const idxShpEnter=shopeeTab.onEnter.bind(shopeeTab);shopeeTab.onEnter=async function(){await selectaIndex.sync();return idxShpEnter();};
+mlCanalTermo.render=function(){const m=ecomFinanceiro.mesKey(),lbl=this._g('mlrl-termo-mes');if(lbl)lbl.textContent=ecomFinanceiro.mesNomeK(m);return selectaIndex.canal('mercado_livre',m,'mlrl-termo');};
+shopeeTab.renderRelatorios=function(){const m=this.mesRl||this.mesAtual(),lbl=this._g('shp-rl-meslabel');if(lbl)lbl.textContent=this.mesLabel(m);for(const id of ['shp-rl-kpis','shp-rl-cap']){const el=this._g(id);if(el){const t=el.querySelector('tbody')||el;t.textContent='Consulte o demonstrativo do canal abaixo; saldos não homologados.';}}const n=this._g('shp-rl-nota');if(n)n.textContent='Resultado parcial antes de tributos, fonte V2. Não é saldo de carteira.';return selectaIndex.canal('shopee',m,'shp-rl-trm');};
+ecomRelatorios.load=async function(){const seq=(this._idxSeq||0)+1;this._idxSeq=seq;const el=this._g('rl-kpis'),mes=ecomFinanceiro.mesKey();if(el)el.textContent='Consultando motor V2…';try{const d=await ecomFinanceiro.fonte();if(seq!==this._idxSeq)return;this.data=d.vendasAll;this.loaded=true;const t=this._g('rl-kpis-titulo');if(t)t.textContent='Visão geral · '+ecomFinanceiro.mesNomeK(mes);await selectaIndex.canal('mercado_livre',mes,'rl-kpis');this.renderMensal(d);this._g('rl-query-result').textContent='';}catch(e){if(seq===this._idxSeq&&el)el.textContent='Consulta indisponível: '+(e.message||e);}};
+ecomRelatorios.renderMensal=async function(d){const el=this._g('rl-mensal');if(!el)return;const seq=(el._req||0)+1;el._req=seq;el.textContent='Consultando competências V2…';const keys=[...new Set((d.vendas||[]).filter(v=>v.data_solicitacao).map(v=>ecomVendas._spKey(new Date(v.data_solicitacao)).slice(0,7)))].sort().reverse();try{const values=await Promise.all(keys.map(async m=>[m,(await selectaIndex.fin(m)).financeiro]));if(el._req!==seq)return;el.innerHTML='<table class="rptab"><thead><tr><th>Mês</th><th>Receita comercial ML</th><th>Subtotal ML antes de tributos</th><th>Antecipação identificada</th></tr></thead><tbody>'+values.map(([m,f])=>`<tr><td>${selectaIndex.esc(m)}</td><td>${selectaIndex.money(f?.receita_ml)}</td><td>${selectaIndex.money(f?.subtotal_ml_antes_imposto)}</td><td>${selectaIndex.money(f?.antecipacao_identificada)}</td></tr>`).join('')+'</tbody></table><p>SELECTA-FIN-V2 · valores parciais, sem homologação.</p>';}catch(e){if(el._req===seq)el.textContent='Histórico V2 indisponível: '+(e.message||e);}};
 
 </script>
 
