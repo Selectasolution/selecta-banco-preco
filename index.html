@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-11-CORR-ML-VENDAS-01 | Vendas dia ML usa data_confirmacao_ml (date_closed); fallback de criacao sinalizado quando ausente. Preserva data_solicitacao, demais canais, formulas, compras, rastreios, financeiro e fiscal. Requer coluna data_confirmacao_ml no Supabase. -->
 <!-- BUILD 2026-12-11-REP-FIX01 | Reputação verde fixa, sem consulta ou declaração repetida. Auditoria local não bloqueia reputação/margem; demais validações e motores preservados. -->
 <!-- CANDIDATO CORR-PREC-01 | NÃO PUBLICAR: homologação isolada; parametrização persistente e registro versionado dependem de implantação posterior. -->
 <!-- BUILD 2026-12-06-CAT-SIM02 | Corrige inicializacao do Simulador Produto: categorias imediatas (cadastro + comissoes SQL), consultas independentes, recarga manual, numeros pt-BR, erros visiveis, sem gravacao nem alteracao dos motores. -->
@@ -6283,9 +6284,13 @@ const ecomFinanceiro={
   // BUILD 2026-10-12-A: Vendas dia — vendas feitas HOJE (data da venda em Brasilia); zera a meia-noite; cancelado fora
   async vendasDia(){ const box=this._g('vd-dia'); if(!box) return; const V=ecomVendas; const hoje=V.hojeSP();
     const lb=this._g('vd-dia-data'); if(lb) lb.textContent=V.diaLabel(hoje);
-    try{ const r=await selectaPaginar('ecom_vendas','id,canal,fees_conferidas,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao',q=>q.gte('data_solicitacao',hoje+'T00:00:00-03:00').order('data_solicitacao',{ascending:false}));
+    // CORR-ML-VENDAS-01: data comercial ML = date_closed comprovada; demais canais preservados.
+    try{ const inicio=hoje+'T00:00:00-03:00';
+      const r=await selectaPaginar('ecom_vendas','id,canal,fees_conferidas,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao,data_confirmacao_ml',q=>q.or('data_confirmacao_ml.gte.'+inicio+',data_solicitacao.gte.'+inicio).order('data_solicitacao',{ascending:false}));
       if(r.error) throw r.error;
-      const itens=(r.data||[]).filter(v=>v.status!=='cancelado'&&V._spKey(new Date(v.data_solicitacao))===hoje);
+      const dataComercial=v=>v.canal==='mercado_livre'?(v.data_confirmacao_ml||v.data_solicitacao):v.data_solicitacao;
+      const itens=(r.data||[]).filter(v=>v.status!=='cancelado'&&V._spKey(new Date(dataComercial(v)))===hoje);
+      const semConfirmacao=itens.filter(v=>v.canal==='mercado_livre'&&!v.data_confirmacao_ml).length;
       const vendas=new Set(itens.map(v=>String(v.ml_pack_id||v.ml_pedido_id||v.id))).size, un=V.unid(itens);
       let fat=0, fatL=0, luc=0, pend=0; itens.forEach(v=>{ const rec=(Number(v.preco_venda)||0)*(Number(v.quantidade)||1); fat+=rec; const l=this.lucroPedido(v); if(l==null){ pend++; return; } luc+=l; fatL+=rec; });
       const mar=fatL>0?luc/fatL*100:null;
@@ -6293,7 +6298,8 @@ const ecomFinanceiro={
       const nP=pend>0?'* '+pend+' sem dados suficientes de custo/tarifas':'';
       box.innerHTML=tile('Vendas',String(vendas))+tile('Unidades',String(un))+tile('Faturamento','R$ '+this.fmt(fat),'var(--eteal)')
         +tile('Lucro previsto parcial',itens.length>0&&pend===itens.length?'—':'R$ '+this.fmt(luc),luc>=0?'var(--eemerald)':'var(--ered)',nP)
-        +tile('Margem m\u00e9dia',mar==null?'\u2014':mar.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',mar==null?null:(mar>=10?'var(--eemerald)':'var(--eamber)'),nP);
+        +tile('Margem m\u00e9dia',mar==null?'\u2014':mar.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',mar==null?null:(mar>=10?'var(--eemerald)':'var(--eamber)'),nP)
+        +(semConfirmacao?'<div class="ph" style="color:var(--eamber);grid-column:1/-1">Data comercial provisória: '+semConfirmacao+' registro(s) ML sem confirmação comprovada (data de criação utilizada).</div>':'');
     }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
   async loadList(){ const box=this._g('fn-list');
