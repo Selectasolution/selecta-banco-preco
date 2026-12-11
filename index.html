@@ -171,6 +171,7 @@
 <!-- BUILD 2026-07-13-A | selecta-banco-preco | PAUSAR/REATIVAR NO CONTROLE (decisão Igor 13/07 — origem: falsos ZUMBI-2 de 12–13/07 causados por Remover apagar o vínculo anúncio×produto): (1) Colunas pausado/pausado_em em ecom_anuncios (SQL aplicado 13/07). (2) Controle: botão Pausar (vira Reativar quando pausado), linha sem cor + badge PAUSADO ao fim da fila, contador separa ativos × pausados, ação logada em ecom_anuncio_alteracao — rito: ML PRIMEIRO, registro depois. (3) Análise Comercial: pausados saem do quadrante ATIVOS, da sugestão automática de divergência e do ZUMBI-2 automático; ganham seção própria ao fim com cruzamento novo: pausado × ativo no lote = ⚠ pausa não executada no ML · fora do lote = fecho ✓. (4) Fix: célula Veredito (quadrante Novos) com overflow oculto — texto não invade mais a coluna Margem. | base: 2026-07-12-B -->
 <!-- BUILD 2026-07-12-B | selecta-banco-preco | RÉGUA 10% + COLCHÃO 6% (decisão Igor 12/07 — fim do dropship Foz, saída NE/Teresina, capital caro): (1) Piso operacional 12%→10% em TODO o app: veredito do Simulador (≥10% Priorizar/verde · >0 e <10% Analisar/amarelo · ≤0 Excluir/vermelho — prejuízo nunca amarelo, guarda mantida), cores da tabela e do formulário, bloqueio LIBERADO/NEGADO do Controle da Alexia (pct>=10) e mensagem de gravação bloqueada, cores/abaixoPiso da Análise Comercial e da Estratégia. (2) Colchão default 3%→6%: input do Simulador, fallback do calc espelhado, preview de venda (0.06) e rótulos (rótulo de registro salvo virou genérico — vendas antigas foram gravadas a 3%). (3) Comando embutido v1.9 com a régua nova e supersessão declarada. PENDÊNCIA SQL (NÃO aplicada aqui): ecom_fn_margem_alvo (passa_piso) e colchao_valor server-side podem manter 12%/3% — diagnóstico a rodar no SQL Editor antes do patch. | base: -A (477017b) -->
 <!DOCTYPE html>
+<!-- BUILD 2026-12-11-LUCRO-FIX02: normaliza tarifa agregada do pedido ML somente na leitura operacional; distingue ausência de cálculo e datas de entrega faltantes. REP-FIX01 preservado. -->
 <!-- INDEX-FINAL RC1 | 2026-12-09 | CANDIDATO NÃO PUBLICADO. -->
 <!-- CORR-ML-SYNC-02B | 2026-12-06 | Referências comerciais validadas por MLB; sem alteração no banco ou motor de margens. -->
 <!-- SELECTA FIS03 | provisao comercial 7,50% | 2026-11-14 | somente PRECIFICACAO futura | SEM alteracao fiscal historica ou Supabase -->
@@ -6233,54 +6234,70 @@ const ecomFinanceiro={
         const calc=custoHoje==null?null:this.projecaoPedido(Object.assign({},v,{custo_unitario:custoHoje}));
         if(calc==null) pend++; else { luc+=calc.lucro; }
       });
-      return {custo,sc,luc,pend,u:V.unid(arr)};
+      return {custo,sc,luc,pend,calculados:arr.length-pend,u:V.unid(arr)};
     };
     const grupos=V.porDia(vivos), chaves=grupos.map(g=>g.k).filter(Boolean);
     const real=await this.lucrosRealizadosPorDia(chaves);
     let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>resultado calculado entregue · antes de tributos/MP</span><span></span></div>';
-    h+=grupos.map((g,ix)=>{ const x=soma(g.itens), lr=Number((real.mapa||{})[g.k]||0), lrPend=Number((real.pend||{})[g.k]||0);
+    h+=grupos.map((g,ix)=>{ const x=soma(g.itens), lr=Number((real.mapa||{})[g.k]||0), lrPend=Number((real.pend||{})[g.k]||0), lrCont=Number((real.cont||{})[g.k]||0), lrAusente=real.erro||((lrCont===0)&&(real.semData==null||real.semData>0))||(lrCont>0&&lrCont===lrPend);
       return '<div class="fn-dia">'
         +'<span class="ix">'+(ix+1)+'.</span>'
         +'<span class="dia" style="font-weight:700;color:'+V.diaCor(g.k)+'">'+V.diaLabel(g.k)+V.diaTag(g.k)+'</span>'
         +'<span class="un"><span class="k">un.</span><span>'+x.u+'</span></span>'
         +'<span class="cp"><span class="k">compra</span><span style="color:var(--eteal);font-weight:600">R$ '+this.fmt(x.custo)+(x.sc>0?' <span style="color:var(--eamber)" title="'+x.sc+' item(ns) sem USD ou PTAX válida — valor parcial">*</span>':'')+'</span></span>'
-        +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">R$ '+this.fmt(x.luc)+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) com dados de custo/tarifas incompletos — fora da soma">*</span>':'')+'</span></span>'
-        +'<span class="lr"><span class="k">resultado calculado entregue · antes de tributos/MP</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">R$ '+this.fmt(lr)+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
+        +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">'+(x.calculados>0?'R$ '+this.fmt(x.luc):'—')+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) com dados de custo/tarifas incompletos — fora da soma">*</span>':'')+'</span></span>'
+        +'<span class="lr"><span class="k">resultado calculado entregue · antes de tributos/MP</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">'+(lrAusente?'—':'R$ '+this.fmt(lr))+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
         +'<button class="vbtn sm pdf" data-pdfdia="'+(g.k||'sem')+'" title="PDF para o fornecedor: itens deste dia de envio (descrição + quantidade, sem preço)">📄 PDF</button></div>'; }).join('');
+    if(real.erro||real.semData==null||real.semData>0)h+='<div class="ph" style="color:var(--eamber)">'+(real.erro?'Consulta de entregas indisponível. ':'' )+(real.semData==null?'Cobertura das datas de entrega não confirmada.':real.semData>0?real.semData+' registros de vendas recentes entregues sem data de entrega: resultado por dia incompleto.':'')+'</div>';
     box.innerHTML=h;
   },
-  lucroRealizadoPedido(v){const ns=[v?.receita_bruta,v?.comissao_valor,v?.tarifa_fixa_valor,v?.frete_valor,v?.custo_total].map(selectaPrec.num);if(ns.some(x=>x==null))return null;return selectaPrec.r2(ns[0]-ns.slice(1).reduce((a,b)=>a+b,0));},
+  // LUCRO-FIX02: ml-orders registra sale_fee total em comissao_valor; tarifa fixa nao e uma segunda cobranca.
+  tarifaSeparadaPedido(v){
+    const n=selectaPrec.num, tar=n(v?.tarifa_fixa_valor), com=n(v?.comissao_valor);
+    if(tar!=null) return tar>=0?tar:null;
+    if(v?.tarifa_fixa_valor!=null) return null;
+    // Apenas pedidos ML identificados, ainda sem conferencia documental; nao altera NULL na base.
+    if(v?.canal==='mercado_livre'&&/^\d+$/.test(String(v?.ml_pedido_id??''))&&v?.fees_conferidas===false&&com!=null&&com>=0) return 0;
+    return null;
+  },
+  lucroRealizadoPedido(v){
+    const n=selectaPrec.num, fre=v?.frete_onus==='comprador'?0:n(v?.frete_valor);
+    const ns=[n(v?.receita_bruta),n(v?.comissao_valor),this.tarifaSeparadaPedido(v),fre,n(v?.custo_total)];
+    if(!['vendedor','comprador'].includes(v?.frete_onus)||ns.some(x=>x==null||x<0)||!(ns[0]>0&&ns[4]>0))return null;
+    return selectaPrec.r2(ns[0]-ns.slice(1).reduce((a,b)=>a+b,0));
+  },
   async lucrosRealizadosPorDia(chaves){
-    const mapa={}, pend={};
-    (chaves||[]).forEach(k=>{ if(k){ mapa[k]=0; pend[k]=0; } });
+    const mapa={}, pend={}, cont={}; let semData=null, erro=false;
+    (chaves||[]).forEach(k=>{ if(k){ mapa[k]=0; pend[k]=0; cont[k]=0; } });
     const validas=Object.keys(mapa).sort();
-    if(!validas.length) return {mapa,pend};
+    if(!validas.length) return {mapa,pend,cont,semData,erro};
     try{
       const ini=validas[0]+'T00:00:00-03:00', fim=validas[validas.length-1]+'T23:59:59-03:00';
-      const q=await selectaPaginar('ecom_vendas','id,status,data_entrega,data_solicitacao,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,taxas_ml_total,custo_unitario,custo_total,resultado_liquido,imposto_valor',q=>q.eq('status','entregue').gte('data_entrega',ini).lte('data_entrega',fim).order('data_entrega',{ascending:true}));
+      const q=await selectaPaginar('ecom_vendas','id,canal,ml_pedido_id,fees_conferidas,status,data_entrega,data_solicitacao,quantidade,preco_venda,receita_bruta,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,taxas_ml_total,custo_unitario,custo_total,resultado_liquido,imposto_valor',q=>q.eq('status','entregue').gte('data_entrega',ini).lte('data_entrega',fim).order('data_entrega',{ascending:true}));
       if(q.error) throw q.error;
-      (q.data||[]).forEach(v=>{ if(!v.data_entrega) return; const k=ecomVendas._spKey(new Date(v.data_entrega)); if(!(k in mapa)) return; const lr=this.lucroRealizadoPedido(v); if(lr==null) pend[k]=(pend[k]||0)+1; else mapa[k]=Math.round((mapa[k]+lr)*100)/100; });
-    }catch(e){ console.warn('Lucro realizado por dia indisponível:',e.message); }
-    return {mapa,pend};
+      (q.data||[]).forEach(v=>{ if(!v.data_entrega) return; const k=ecomVendas._spKey(new Date(v.data_entrega)); if(!(k in mapa)) return; cont[k]++; const lr=this.lucroRealizadoPedido(v); if(lr==null) pend[k]=(pend[k]||0)+1; else mapa[k]=Math.round((mapa[k]+lr)*100)/100; });
+    }catch(e){ erro=true; console.warn('Lucro realizado por dia indisponível:',e.message); }
+    try{const q=await sb.from('ecom_vendas').select('id',{count:'exact',head:true}).eq('canal','mercado_livre').eq('status','entregue').is('data_entrega',null).gte('data_solicitacao',validas[0]+'T00:00:00-03:00');if(!q.error&&Number.isInteger(q.count))semData=q.count;}catch(_e){}
+    return {mapa,pend,cont,semData,erro};
   },
   // BUILD 2026-10-12-A: Vendas dia — vendas feitas HOJE (data da venda em Brasilia); zera a meia-noite; cancelado fora
   async vendasDia(){ const box=this._g('vd-dia'); if(!box) return; const V=ecomVendas; const hoje=V.hojeSP();
     const lb=this._g('vd-dia-data'); if(lb) lb.textContent=V.diaLabel(hoje);
-    try{ const r=await selectaPaginar('ecom_vendas','id,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao',q=>q.gte('data_solicitacao',hoje+'T00:00:00-03:00').order('data_solicitacao',{ascending:false}));
+    try{ const r=await selectaPaginar('ecom_vendas','id,canal,fees_conferidas,ml_pedido_id,ml_pack_id,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,status,data_solicitacao',q=>q.gte('data_solicitacao',hoje+'T00:00:00-03:00').order('data_solicitacao',{ascending:false}));
       if(r.error) throw r.error;
       const itens=(r.data||[]).filter(v=>v.status!=='cancelado'&&V._spKey(new Date(v.data_solicitacao))===hoje);
       const vendas=new Set(itens.map(v=>String(v.ml_pack_id||v.ml_pedido_id||v.id))).size, un=V.unid(itens);
       let fat=0, fatL=0, luc=0, pend=0; itens.forEach(v=>{ const rec=(Number(v.preco_venda)||0)*(Number(v.quantidade)||1); fat+=rec; const l=this.lucroPedido(v); if(l==null){ pend++; return; } luc+=l; fatL+=rec; });
       const mar=fatL>0?luc/fatL*100:null;
       const tile=(k,v,cor,nota)=>'<div class="vd-tile"><div class="k">'+k+'</div><div class="v"'+(cor?' style="color:'+cor+'"':'')+'>'+v+'</div>'+(nota?'<div class="n">'+nota+'</div>':'')+'</div>';
-      const nP=pend>0?'* '+pend+' sem custo/comiss\u00e3o':'';
+      const nP=pend>0?'* '+pend+' sem dados suficientes de custo/tarifas':'';
       box.innerHTML=tile('Vendas',String(vendas))+tile('Unidades',String(un))+tile('Faturamento','R$ '+this.fmt(fat),'var(--eteal)')
-        +tile('Lucro previsto parcial','R$ '+this.fmt(luc),luc>=0?'var(--eemerald)':'var(--ered)',nP)
+        +tile('Lucro previsto parcial',itens.length>0&&pend===itens.length?'—':'R$ '+this.fmt(luc),luc>=0?'var(--eemerald)':'var(--ered)',nP)
         +tile('Margem m\u00e9dia',mar==null?'\u2014':mar.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',mar==null?null:(mar>=10?'var(--eemerald)':'var(--eamber)'),nP);
     }catch(e){ box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; }
   },
   async loadList(){ const box=this._g('fn-list');
-    try{ const r=await selectaPaginar('ecom_vendas','id,ml_pedido_id,produto,produto_codigo,marca,modelo,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,custo_total,prazo_postagem,ocorrencia,data_solicitacao',q=>q.eq('status','a_enviar').order('data_solicitacao',{ascending:false}));
+    try{ const r=await selectaPaginar('ecom_vendas','id,canal,fees_conferidas,ml_pedido_id,produto,produto_codigo,marca,modelo,preco_venda,quantidade,comissao_valor,tarifa_fixa_valor,frete_valor,frete_onus,custo_unitario,custo_total,prazo_postagem,ocorrencia,data_solicitacao',q=>q.eq('status','a_enviar').order('data_solicitacao',{ascending:false}));
       if(r.error) throw r.error; const itens=r.data||[]; this._fila=itens; // BUILD 2026-10-10-A: fonte unica da faixa, da lista e do PDF por dia
       // BUILD 2026-08-25-H: descricao canonica do catalogo (mesma regra do pdfCompra) para leitura/cotacao
       this._cat={}; this._custosHoje={}; const cods=[...new Set(itens.map(v=>v.produto_codigo).filter(Boolean))];
@@ -6301,7 +6318,7 @@ const ecomFinanceiro={
     const dia=String(v.data_solicitacao||'').slice(0,10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null;
     const nova=dia>=SELECTA_SEM_COLCHAO_DESDE;
-    const onus=v.frete_onus, fre=onus==='comprador'?0:n(v.frete_valor), tar=n(v.tarifa_fixa_valor);
+    const onus=v.frete_onus, fre=onus==='comprador'?0:n(v.frete_valor), tar=this.tarifaSeparadaPedido(v);
     if(!nova){ // regra legada preservada, inclusive fallback histórico
       const receita=P*Q, tarifas=com+(tar||0)+(onus==='comprador'?0:(fre||0));
       const imposto=Math.round(receita*this.FIXOS.IMPOSTO*100)/100, reserva=Math.round(receita*this.FIXOS.COLCHAO*100)/100;
