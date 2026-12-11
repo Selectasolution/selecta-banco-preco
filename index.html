@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-11-REP-FIX01 | Reputação verde fixa, sem consulta ou declaração repetida. Auditoria local não bloqueia reputação/margem; demais validações e motores preservados. -->
 <!-- CANDIDATO CORR-PREC-01 | NÃO PUBLICAR: homologação isolada; parametrização persistente e registro versionado dependem de implantação posterior. -->
 <!-- BUILD 2026-12-06-CAT-SIM02 | Corrige inicializacao do Simulador Produto: categorias imediatas (cadastro + comissoes SQL), consultas independentes, recarga manual, numeros pt-BR, erros visiveis, sem gravacao nem alteracao dos motores. -->
 <!-- BUILD 2026-12-06-CAT-SIM01 | Catalogo: filtro de Marca por valores reais cadastrados, combinado com Codigo/Categoria; Simulador Produto isolado sem gravacao, reutiliza motores ML/Shopee, PTAX atual, comissao banco por categoria, tabela de frete, provisoes e piso 10%. Sem SQL/Edge ou alteracao historica. -->
@@ -4457,7 +4458,7 @@ const ecom = {
     [9000,11000,'9–11 kg']
   ],
   itens: [], freteTbl: [], comMap: {}, loaded:false, wired:false,
-  reputacao:null, modalidade:'flex', editId:null, fCod:'', fCat:'', fMarca:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
+  reputacao:'verde', modalidade:'flex', editId:null, fCod:'', fCat:'', fMarca:'', fCustoPendente:false, // BUILD 2026-11-11-A: filtro dos custos sem revisao vigente
 
   _g(id){ return document.getElementById(id); },
   _n(id){ const v=parseFloat(this._g(id).value); return isNaN(v)?0:v; },
@@ -4532,7 +4533,7 @@ const ecom = {
   freteLookup(pesoG, preco, reputacao){
     if(pesoG==null||isNaN(pesoG)||pesoG<0) return null;
     if(preco==null||isNaN(preco)||preco<0) return null;
-    const rep=reputacao||this.reputacao;
+    const rep='verde'; // parâmetro comercial fixado pelo responsável em 11/12/2026
     const tbl=(this.freteTbl||[]).filter(r=>r.reputacao===rep);
     if(!tbl.length) return null;
     const row=tbl.find(r=>pesoG>=r.peso_min_g && pesoG<r.peso_max_g
@@ -4608,8 +4609,7 @@ const ecom = {
     // Chips de reputação (verde/amarela/vermelha) — substitui destino+repFactor
     const gRep=g('ecom-rep');
     if(gRep){
-      gRep.innerHTML=['vermelha','amarela','verde'].map(r=>`<span class="chip${r===this.reputacao?' active':''}" data-r="${r}">${this.repLabel(r)}</span>`).join('');
-      gRep.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>selectaIndex.setRep(c.dataset.r)));
+      gRep.innerHTML='<span class="rep-pill verde">Verde · fixa</span><span class="faint" style="font-size:11px">Parâmetro declarado pelo responsável; sem consulta automática.</span>';
     }
     // Destino: aposentado. Se o container ainda existe no HTML, deixa aviso
     const gDest=g('ecom-dest'); if(gDest) gDest.innerHTML='<span class="faint" style="font-size:11px">Zona geográfica aposentada — frete ML é nacional, varia só por peso × faixa de preço × reputação.</span>';
@@ -7456,7 +7456,7 @@ const ecomAlvo={
     // Espelha ecom.calc usando FRETE_TBL para a reputação escolhida
     // BUILD 2026-08-26-K: estorno (R$, opcional) = parcela do desconto que o ML devolve em campanha comercial; entra como (+) na margem. Ausente = 0 (regua conservadora)
     // BUILD 2026-09-15-L: an (opcional) = anuncio com custos aferidos do ML; quando validos, substituem comissao da categoria e FRETE_TBL
-    if(!['verde','amarela','vermelha'].includes(rep)) return {ok:false,reason:'reputação manual não declarada'};
+    rep='verde'; // independente de painel de auditoria, sessão ou leitura de reputação ML
     const custo=selectaUSD.custo(prod);
     if(custo==null) return {ok:false,reason:'cotação USD ausente ou PTAX indisponível — margem bloqueada'};
     if(!(Number(preco)>0)) return {ok:false,reason:'preço de venda inválido'};
@@ -12620,19 +12620,19 @@ const selectaIndex={
   async rpc(acao,dados={}){const uid=state.user?.id,epoch=this.epoch;if(!uid)throw Error('Sessão não autenticada');const {data,error}=await sb.rpc('selecta_index_operacao_v1',{p_acao:acao,p_dados:dados});if(epoch!==this.epoch||state.user?.id!==uid)throw Error('Sessão alterada');if(error)throw error;return data;},
   async fin(m){const uid=state.user?.id,epoch=this.epoch;if(!uid)throw Error('Sessão não autenticada');const {data,error}=await sb.rpc('selecta_fin_painel_v2',{p_competencia:m+'-01'});if(epoch!==this.epoch||state.user?.id!==uid)throw Error('Sessão alterada');if(error)throw error;finMacro._validate(data,m);return data;},
   async painel(m=this.month()){const data=await this.rpc('painel',{competencia:m+'-01'});if(!data||data.versao!=='SELECTA-INDEX-V1'||data.competencia!==m+'-01'||!Array.isArray(data.anuncios)||!Array.isArray(data.vendas))throw Error('Contrato de auditoria inválido');return data;},
-  apply(data){this.data=data;ecom.reputacao=['verde','amarela','vermelha'].includes(data.reputacao)?data.reputacao:null;document.querySelectorAll('#ecom-rep .chip').forEach(x=>x.classList.toggle('active',x.dataset.r===ecom.reputacao));if(ecom.loaded){ecom.updateCtx();ecom.buildFreteRef();} },
-  async sync(){const seq=++this.seq;try{const p=await this.painel();if(seq===this.seq)this.apply(p);return p;}catch(e){if(seq===this.seq){this.data=null;ecom.reputacao=null;}console.warn('Condições comerciais indisponíveis:',e.message||e);return null;}},
-  clear(){this.epoch++;this.seq++;this.data=null;this.pending=null;this.busy=false;ecom.reputacao=null;for(const id of ['sel-index-aud','rl-kpis','rl-mensal','rl-query-result','shp-rl-kpis','fis-cron-kpis','fis-fech-kpis']){const el=document.getElementById(id);if(el)el.textContent='';}},
+  apply(data){this.data=data;ecom.reputacao='verde';if(ecom.loaded){ecom.updateCtx();ecom.buildFreteRef();} },
+  async sync(){const seq=++this.seq;try{const p=await this.painel();if(seq===this.seq)this.apply(p);return p;}catch(e){if(seq===this.seq){this.data=null;ecom.reputacao='verde';}console.warn('Condições comerciais indisponíveis:',e.message||e);return null;}},
+  clear(){this.epoch++;this.seq++;this.data=null;this.pending=null;this.busy=false;ecom.reputacao='verde';for(const id of ['sel-index-aud','rl-kpis','rl-mensal','rl-query-result','shp-rl-kpis','fis-cron-kpis','fis-fech-kpis']){const el=document.getElementById(id);if(el)el.textContent='';}},
   condition(canal,anuncio){return this.data?.anuncios.find(a=>a.canal===canal&&String(a.anuncio)===String(anuncio))||null;},
   shopeeFrete(an){return this.condition('shopee',an?.shopee_item_id)?.frete_diferencial??null;},
   async mutation(acao,dados){if(this.busy)throw Error('Gravação em andamento');const key=JSON.stringify([acao,dados]);if(this.pending&&this.pending.key!==key)throw Error('A tentativa anterior tem resultado incerto. Repita os mesmos dados antes de outra gravação.');const evento=this.pending?.evento||crypto.randomUUID();this.pending={key,evento};this.busy=true;const epoch=this.epoch;try{const r=await this.rpc(acao,{...dados,evento});if(epoch===this.epoch)this.pending=null;return r;}catch(e){if(epoch===this.epoch&&e.code&&/^(22|23|42)/.test(e.code))this.pending=null;throw e;}finally{if(epoch===this.epoch)this.busy=false;}},
-  async setRep(rep){const motivo=prompt('Confirme a reputação atual da conta no Mercado Livre. Motivo da declaração:');if(motivo==null)return;try{await this.mutation('reputacao',{reputacao:rep,motivo});await this.sync();ecom.render();ecomAlvo.renderAtivos?.();}catch(e){alert('Reputação não confirmada: '+(e.message||e));}},
+  // REP-FIX01: declaração de reputação removida do cliente.
   async reprocessar(){const r=await this.rpc('reprocessar');if(!['OK','SEM_ALTERACAO'].includes(r?.status))throw Error('Auditoria: '+(r?.status||'resposta inválida'));return r;},
   async afterImport(){try{await this.reprocessar();}catch(e){console.warn('Importação preservada; reprocessamento pendente:',e.message||e);alert('Importação preservada. Reprocessamento da auditoria pendente: '+(e.message||e));}},
   async audit(m){const el=document.getElementById('sel-index-aud');if(!el)return;const token=(el._req||0)+1;el._req=token;el.textContent='Consultando auditoria local…';try{const p=await this.painel(m);if(el._req!==token)return;this.apply(p);this.renderAudit(el,p,m);}catch(e){if(el._req===token)el.textContent='Auditoria indisponível: '+(e.message||e);}},
   renderAudit(el,p,m){const E=v=>this.esc(v),F=v=>this.money(v),P=v=>this.pct(v),a=p.atual||{},v=a.vendas||{},f=a.fontes||{},last=p.auditoria;const rows=(p.anuncios||[]).map((x,i)=>`<tr><td>${E(x.canal)} · ${E(x.sku)}</td><td>${E(x.anuncio)}</td><td>${F(x.preco)}</td><td>${E(x.desatualizado?'REVALIDAR':x.qualidade)}</td><td>${x.desatualizado?'—':P(x.margem)}</td><td>${E((x.alertas||[]).join(' · ')||'Sem alerta de cadastro')}</td><td><button type="button" class="fin-c-btn" data-idx-edit="${i}">Condições</button></td></tr>`).join('');
     const vendas=p.vendas.map(x=>`<tr><td>${E(x.dia)}</td><td>${E(x.canal)} · ${E(x.pedido)}</td><td>${E(x.sku)}</td><td>${E(x.status)}</td><td>${F(x.receita)}</td><td>${F(x.lucro_previsto)}</td><td>${F(x.lucro_calculado_antes_tributos)}</td><td>${F(x.lucro_conciliado)}</td><td>${E(x.estado_documental)} / ${E(x.estado_recebimento)}<br>${E((x.alertas||[]).join(' · '))}</td></tr>`).join('');
-    el.innerHTML=`<h3>Auditoria permanente · ${E(a.inicio)} a ${E(a.fim)}</h3><p>Último registro: ${E(last?.registrado_em||'sem execução')} · ${E(last?.modo||'—')}. Rotina local às 06h.</p><p>Reputação manual: <strong>${E(p.reputacao||'Não declarada')}</strong> · ${E(a.anuncios?.ativos)} anúncios · ${E(v.registros)} registros de venda · ${E(v.conciliadas)} homologados.</p><p>Conciliação ML até ${E(f.ml_periodo_fim)} · Extrato MP até ${E(f.mp_extrato_periodo_fim)} · Antecipação até ${E(f.mp_antecipacao_periodo_fim)} · Última venda Shopee ${E(f.shopee_ultima_venda)}.</p><button type="button" class="fin-c-btn" data-idx-reprocess>Reprocessar localmente</button><span id="sel-index-status" role="status"></span><div id="sel-index-editor"></div><details class="fin-c-details" open><summary>O que ofertamos (${p.anuncios.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Canal / SKU</th><th>Anúncio</th><th>Preço</th><th>Versão</th><th>Margem prevista</th><th>Alertas</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table></div></details><details class="fin-c-details"><summary>Como foi vendido (${p.vendas.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Data</th><th>Pedido</th><th>SKU</th><th>Status</th><th>Receita</th><th>Previsto</th><th>Calculado antes dos tributos</th><th>Conciliado</th><th>Evidências e alertas</th></tr></thead><tbody>${vendas}</tbody></table></div></details><p>Versões incompletas e sem vínculo não comprovam margem. Não há rateio presumido de antecipação.</p>`;
+    el.innerHTML=`<h3>Auditoria permanente · ${E(a.inicio)} a ${E(a.fim)}</h3><p>Último registro: ${E(last?.registrado_em||'sem execução')} · ${E(last?.modo||'—')}. Rotina local às 06h.</p><p>Reputação comercial fixa: <strong>Verde</strong> (declaração do responsável; sem consulta automática) · ${E(a.anuncios?.ativos)} anúncios · ${E(v.registros)} registros de venda · ${E(v.conciliadas)} homologados.</p><p>Conciliação ML até ${E(f.ml_periodo_fim)} · Extrato MP até ${E(f.mp_extrato_periodo_fim)} · Antecipação até ${E(f.mp_antecipacao_periodo_fim)} · Última venda Shopee ${E(f.shopee_ultima_venda)}.</p><button type="button" class="fin-c-btn" data-idx-reprocess>Reprocessar localmente</button><span id="sel-index-status" role="status"></span><div id="sel-index-editor"></div><details class="fin-c-details" open><summary>O que ofertamos (${p.anuncios.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Canal / SKU</th><th>Anúncio</th><th>Preço</th><th>Versão</th><th>Margem prevista</th><th>Alertas</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table></div></details><details class="fin-c-details"><summary>Como foi vendido (${p.vendas.length})</summary><div style="overflow:auto"><table class="fin-c-table"><thead><tr><th>Data</th><th>Pedido</th><th>SKU</th><th>Status</th><th>Receita</th><th>Previsto</th><th>Calculado antes dos tributos</th><th>Conciliado</th><th>Evidências e alertas</th></tr></thead><tbody>${vendas}</tbody></table></div></details><p>Versões incompletas e sem vínculo não comprovam margem. Não há rateio presumido de antecipação.</p>`;
     el.onclick=async e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.hasAttribute('data-idx-edit')){this.edit(p.anuncios[Number(btn.dataset.idxEdit)],m);return;}if(btn.hasAttribute('data-idx-reprocess')){btn.disabled=true;try{await this.reprocessar();await this.audit(m);}catch(err){const st=document.getElementById('sel-index-status');if(st)st.textContent=err.message||String(err);}finally{btn.disabled=false;}}};
   },
   edit(a,m){if(!a)return;const el=document.getElementById('sel-index-editor'),E=v=>this.esc(v),isML=a.canal==='mercado_livre';if(!el)return;
