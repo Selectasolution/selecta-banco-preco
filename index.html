@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-12-CORR-ML-INTEGRACAO-UI01 | Indicadores de integracao em Vendas, Rastreios e Financeiro/Auditoria. RPC SELECTA-ML-INTEGRACAO-V1 somente leitura, usuarios autorizados. Sem chamadas ML/MP, sem alteracoes nos motores, crons, vendas ou dados fiscais. -->
 <!-- BUILD 2026-12-11-CORR-ML-VENDAS-01 | Vendas dia ML usa data_confirmacao_ml (date_closed); fallback de criacao sinalizado quando ausente. Preserva data_solicitacao, demais canais, formulas, compras, rastreios, financeiro e fiscal. Requer coluna data_confirmacao_ml no Supabase. -->
 <!-- BUILD 2026-12-11-REP-FIX01 | Reputação verde fixa, sem consulta ou declaração repetida. Auditoria local não bloqueia reputação/margem; demais validações e motores preservados. -->
 <!-- CANDIDATO CORR-PREC-01 | NÃO PUBLICAR: homologação isolada; parametrização persistente e registro versionado dependem de implantação posterior. -->
@@ -298,6 +299,9 @@
   }
 </style>
 <script src="https://unpkg.com/lucide@0.577.0/dist/umd/lucide.js"></script>
+<style id="sel-int-css">
+.sel-int-panel{margin-bottom:14px!important}.sel-int-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.sel-int-head h3{margin:0!important}.sel-int-head button{border:1px solid #43536a;background:#172338;color:#d6e1ed;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px}.sel-int-head button:disabled{opacity:.55;cursor:wait}.sel-int-head button:focus-visible{outline:2px solid #6ee7b7;outline-offset:2px}.sel-int-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;margin:9px 0}.sel-int-tile{border:1px solid #334155;background:var(--epanel2,#162338);border-radius:8px;padding:9px 11px;min-width:0}.sel-int-k{display:block;color:var(--emuted,#a0aec0);font-size:11.5px;line-height:1.35}.sel-int-v{display:block;color:var(--etxt,#e5e7eb);font-size:17px;font-weight:700;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.sel-int-note{font-size:12px;color:var(--emuted,#a0aec0);margin:6px 0;line-height:1.5}.sel-int-attn{color:var(--eamber,#fcd34d)}.sel-int-ok{color:var(--eemerald,#6ee7b7)}.sel-int-err{color:var(--ered,#fca5a5)}
+</style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen">
 
@@ -2560,6 +2564,10 @@
         <h3>Vendas dia <span id="vd-dia-data" style="color:var(--emuted);font-weight:400;font-size:12px;text-transform:none;letter-spacing:0"></span></h3>
         <div id="vd-dia" class="vd-tiles"><div class="ph">carregando…</div></div>
       </div>
+      <section class="ecard sel-int-panel" data-sel-int="vendas" aria-label="Integração ML × APP">
+  <div class="sel-int-head"><h3>Integração ML × APP</h3><button type="button" data-sel-int-refresh>Atualizar indicadores</button></div>
+  <div class="sel-int-content" role="status" aria-live="polite">Consulte a situação da integração.</div>
+</section>
       <div class="ecard" style="margin-bottom:14px"><!-- BUILD 2026-10-10-A / 12-A: uma linha por dia de envio, PDF por linha -->
         <h3>Compras / envio dia</h3>
         <div id="fn-compras-dia" style="font-size:15px"><span class="ph">carregando…</span></div>
@@ -2623,6 +2631,10 @@
 
     <!-- BUILD 2026-10-12-A: SUBPASTA RASTREIOS — recebe o quadro Lancadas como estava (a enviar, enviados, em transito) -->
     <div id="ecom-sub-rastreios" class="ecom-subpanel" style="display:none">
+      <section class="ecard sel-int-panel" data-sel-int="rastreios" aria-label="Cobertura logística · ciclo das 16h">
+  <div class="sel-int-head"><h3>Cobertura logística · ciclo das 16h</h3><button type="button" data-sel-int-refresh>Atualizar indicadores</button></div>
+  <div class="sel-int-content" role="status" aria-live="polite">Consulte a situação da integração.</div>
+</section>
       <div class="alsubbar" id="vd-rastbar" style="margin:0 0 14px"><!-- BUILD 2026-10-13-A -->
         <button class="alsub-btn active" data-vrast="aenviar">📦 A enviar <span id="vd-cnt-aenv" class="mono"></span></button>
         <button class="alsub-btn" data-vrast="enviadas">🚚 Enviadas <span id="vd-cnt-env" class="mono"></span></button>
@@ -3029,7 +3041,10 @@
       </div>
   </section>
   <section id="fin-pane-fis" class="fin-c-pane" hidden><div class="fin-c-panel" id="fm-fiscal"></div></section>
-  <section id="fin-pane-aud" class="fin-c-pane" hidden><div class="fin-c-panel" id="fm-auditoria"></div></section>
+  <section id="fin-pane-aud" class="fin-c-pane" hidden><section class="fin-c-panel sel-int-panel" data-sel-int="financeiro" aria-label="Evidências de conciliação ML / MP">
+  <div class="sel-int-head"><h3>Evidências de conciliação ML / MP</h3><button type="button" data-sel-int-refresh>Atualizar indicadores</button></div>
+  <div class="sel-int-content" role="status" aria-live="polite">Consulte a situação da integração.</div>
+</section><div class="fin-c-panel" id="fm-auditoria"></div></section>
   <p id="fm-nota" class="fin-c-muted"></p>
 </div>
 </div>
@@ -3527,6 +3542,7 @@ function showLoginError(msg) {
 }
 
 async function logout() {
+  if(typeof selectaIntegracaoUI!=='undefined')selectaIntegracaoUI.clear();
   if(typeof selectaIndex!=='undefined')selectaIndex.clear();
   if(typeof finMacro!=='undefined') finMacro.limpar();
   await sb.auth.signOut();
@@ -5033,6 +5049,7 @@ function switchTab(tabName) {
   if (tabName === 'shopee') shopeeTab.onEnter(); // BUILD 2026-08-26-V
   if (tabName === 'financeiro') { try{ finMacro.load(); }catch(e){ console.warn('fin tab:',e.message); } } // BUILD 2026-09-15-D: aba central = leitura macro
   if (tabName === 'radar') { try{ ecomRadar.load(); }catch(e){ console.warn('radar tab:',e.message); } } // BUILD 2026-09-15-C
+  if(tabName==='ecommerce'||tabName==='financeiro')queueMicrotask(()=>{if(typeof selectaIntegracaoUI!=='undefined')selectaIntegracaoUI.load();});
 }
 
 // =====================================================================
@@ -12678,6 +12695,62 @@ mlCanalTermo.render=function(){const m=ecomFinanceiro.mesKey(),lbl=this._g('mlrl
 shopeeTab.renderRelatorios=function(){const m=this.mesRl||this.mesAtual(),lbl=this._g('shp-rl-meslabel');if(lbl)lbl.textContent=this.mesLabel(m);for(const id of ['shp-rl-kpis','shp-rl-cap']){const el=this._g(id);if(el){const t=el.querySelector('tbody')||el;t.textContent='Consulte o demonstrativo do canal abaixo; saldos não homologados.';}}const n=this._g('shp-rl-nota');if(n)n.textContent='Resultado parcial antes de tributos, fonte V2. Não é saldo de carteira.';return selectaIndex.canal('shopee',m,'shp-rl-trm');};
 ecomRelatorios.load=async function(){const seq=(this._idxSeq||0)+1;this._idxSeq=seq;const el=this._g('rl-kpis'),mes=ecomFinanceiro.mesKey();if(el)el.textContent='Consultando motor V2…';try{const d=await ecomFinanceiro.fonte();if(seq!==this._idxSeq)return;this.data=d.vendasAll;this.loaded=true;const t=this._g('rl-kpis-titulo');if(t)t.textContent='Visão geral · '+ecomFinanceiro.mesNomeK(mes);await selectaIndex.canal('mercado_livre',mes,'rl-kpis');this.renderMensal(d);this._g('rl-query-result').textContent='';}catch(e){if(seq===this._idxSeq&&el)el.textContent='Consulta indisponível: '+(e.message||e);}};
 ecomRelatorios.renderMensal=async function(d){const el=this._g('rl-mensal');if(!el)return;const seq=(el._req||0)+1;el._req=seq;el.textContent='Consultando competências V2…';const keys=[...new Set((d.vendas||[]).filter(v=>v.data_solicitacao).map(v=>ecomVendas._spKey(new Date(v.data_solicitacao)).slice(0,7)))].sort().reverse();try{const values=await Promise.all(keys.map(async m=>[m,(await selectaIndex.fin(m)).financeiro]));if(el._req!==seq)return;el.innerHTML='<table class="rptab"><thead><tr><th>Mês</th><th>Receita comercial ML</th><th>Subtotal ML antes de tributos</th><th>Antecipação identificada</th></tr></thead><tbody>'+values.map(([m,f])=>`<tr><td>${selectaIndex.esc(m)}</td><td>${selectaIndex.money(f?.receita_ml)}</td><td>${selectaIndex.money(f?.subtotal_ml_antes_imposto)}</td><td>${selectaIndex.money(f?.antecipacao_identificada)}</td></tr>`).join('')+'</tbody></table><p>SELECTA-FIN-V2 · valores parciais, sem homologação.</p>';}catch(e){if(el._req===seq)el.textContent='Histórico V2 indisponível: '+(e.message||e);}};
+
+
+// CORR-ML-INTEGRACAO-UI01: consulta isolada; nao chama ML/MP e nao grava no banco.
+const selectaIntegracaoUI=(()=>{
+ const versao='SELECTA-ML-INTEGRACAO-V1';
+ const E=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const N=x=>x==null||!Number.isFinite(Number(x))?'—':Number(x).toLocaleString('pt-BR');
+ const D=x=>x==null?'—':/^\d{4}-\d{2}-\d{2}$/.test(String(x))?String(x).split('-').reverse().join('/'):Number.isFinite(Date.parse(x))?new Date(x).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—';
+ const tile=(k,v,cls='')=>'<div class="sel-int-tile"><span class="sel-int-k">'+E(k)+'</span><strong class="sel-int-v '+cls+'">'+E(v)+'</strong></div>';
+ const grid=items=>'<div class="sel-int-grid">'+items.join('')+'</div>';
+ const note=(x,cls='')=>'<p class="sel-int-note '+cls+'">'+E(x)+'</p>';
+ const age=(x,now)=>Number.isFinite(Date.parse(x))&&Number.isFinite(Date.parse(now))?Math.floor((Date.parse(now)-Date.parse(x))/60000):null;
+ function render(kind,p){
+  const a=p.comercial||{},b=p.pedidos||{},ev=p.eventos||{},v=p.vigia||{},l=p.logistica,prev=p.ultimo_ciclo,lc=p.lacunas||{},mp=p.mp||{};
+  let body='';
+  if(kind==='vendas'){
+   const m=age(a.ultima,p.consultado_em),estado=!a.estado?'Sem leitura':a.estado==='blocked'?'Bloqueada':a.estado==='running'?'Em execução':a.estado==='enabled'?(m==null||m<0?'Sem conferência':m>40?'Desatualizada':'Habilitada'):a.estado;
+   const cor=a.estado==='enabled'&&m!=null&&m>=0&&m<=40?'sel-int-ok':'sel-int-attn';
+   const ped=b.pausado===true?'Pausada':b.pausado===false?(b.ocupado?'Em execução':'Disponível'):'Sem leitura';
+   body=grid([tile('Vigilância comercial',estado,cor),tile('Rotina de pedidos',ped,b.pausado===true?'sel-int-err':''),tile('Pedidos inseridos por eventos · acumulado',N(ev.vendas_inseridas)),tile('Pedidos por evento em revisão',N(ev.vendas_revisao),'sel-int-attn'),tile('Pedidos por evento pendentes',N(ev.vendas_pendentes)),tile('Envios por evento pendentes',N(ev.envios_pendentes))]);
+   body+=note('Última conferência comercial: '+D(a.ultima)+' · Última notificação: '+D(ev.ultima_notificacao));
+   if(b.pausado===true)body+=note('Restrição de pedidos: '+(b.motivo||'não informada')+' · '+(b.pausa_ate==='infinity'?'revisão necessária':D(b.pausa_ate)),'sel-int-err');
+   body+=v.hora?note('Última varredura leve: '+D(v.hora)+' · '+N(v.pedidos)+' pedidos · '+N(v.consultas)+' consultas · '+N(v.candidatos)+' divergências · '+(v.completa===true?'janela completa (48h)':'janela incompleta'),v.completa===true&&Number(v.candidatos)===0?'':'sel-int-attn'):note('Varredura leve: sem execução registrada.','sel-int-attn');
+   body+=note('A varredura leve não confirma a cobertura de rastreios nem substitui a sincronização convencional.');
+  }else if(kind==='rastreios'){
+   const q=l||prev;body=grid([tile('Pedidos abertos elegíveis agora',N(lc.abertos)),tile('Enviados sem data de embarque',N(lc.sem_embarque),'sel-int-attn'),tile('Entregues sem data de entrega',N(lc.sem_entrega),'sel-int-attn')]);
+   if(!l)body+=note('Ciclo diário de '+D(p.dia_local)+' ainda sem registro. Início programado às 16h.','sel-int-attn');
+   if(q){body+=note((l?'Ciclo diário de hoje':'Último ciclo · '+(q.modo==='piloto'?'piloto':'diário'))+' · '+D(q.dia)+' · '+N(q.total)+' pedidos no início do ciclo.');body+=grid([tile('Conferidos sem revisão',N(q.observados)),tile('Em revisão',N(q.revisao),'sel-int-attn'),tile('Pendentes',N(q.pendentes),'sel-int-attn'),tile('Em consulta',N(q.consultando)),tile('Fora do escopo',N(q.fora_escopo)),tile('Manuais excluídos',N(q.manuais)),tile('Identificadores inválidos',N(q.invalidos))]);body+=note(q.completa===true?'Ciclo sem pendências registradas.':'Cobertura ainda não aprovada: há pendências, revisões ou registros inválidos.',q.completa===true?'sel-int-ok':'sel-int-attn');}
+   body+=note('Datas históricas sem evidência suficiente permanecem em revisão. A fila registra o universo no início do ciclo; novos pedidos seguem pela integração de vendas.');
+  }else if(kind==='financeiro'){
+   body=grid([tile('Extratos de conciliação',N(mp.fontes)),tile('Movimentos importados',N(mp.movimentos)),tile('Último período importado até',D(mp.fim)),tile('Liberações ML/Pix sem vínculo pedido/pack',N(mp.liberacoes_sem_vinculo),'sel-int-attn'),tile('Registros ML sem data de liberação',N(lc.sem_liberacao),'sel-int-attn')]);
+   body+=note('Primeiro período registrado: '+D(mp.inicio)+' · último: '+D(mp.fim)+'. As datas extremas não comprovam cobertura contínua.');
+   body+=note('Indicadores documentais acumulados, não limitados à competência selecionada. Não representam saldo, crédito confirmado nem lucro homologado. As regras do Financeiro V2 permanecem intactas.','sel-int-attn');
+  }
+  return body+note('Consulta local ao Supabase: '+D(p.consultado_em)+' (horário de Brasília).');
+ }
+ let inFlight=null,request=0;
+ const panels=()=>Array.from(document.querySelectorAll('[data-sel-int]'));
+ const visible=x=>x.getClientRects().length>0&&!x.closest('[hidden]');
+ async function load(force=false){
+  const targets=panels().filter(visible);if(!targets.length)return;
+  const uid=state.user?.id;if(!uid){clear();return;}
+  const n=++request;
+  targets.forEach(el=>{el.querySelector('.sel-int-content').textContent='Consultando indicadores…';el.querySelector('button').disabled=true;});
+  try{
+   if(!inFlight||inFlight.uid!==uid){const promise=Promise.resolve(sb.rpc('selecta_ml_integracao_painel_v1'));inFlight={uid,promise};promise.finally(()=>{if(inFlight?.promise===promise)inFlight=null;}).catch(()=>{});}
+   const {data,error}=await inFlight.promise;if(n!==request||state.user?.id!==uid)return;
+   if(error||!data||data.versao!==versao)throw Error('Consulta indisponível');
+   targets.forEach(el=>{el.querySelector('.sel-int-content').innerHTML=render(el.dataset.selInt,data);});
+  }catch(_){if(n===request&&state.user?.id===uid)targets.forEach(el=>{el.querySelector('.sel-int-content').textContent='Indicadores indisponíveis. Atualize para tentar novamente; não há confirmação de cobertura.';});}
+  finally{targets.forEach(el=>{el.querySelector('button').disabled=false;});}
+ }
+ function clear(){request++;inFlight=null;panels().forEach(el=>{el.querySelector('.sel-int-content').textContent='Consulte a situação da integração.';el.querySelector('button').disabled=false;});}
+ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-sel-int-refresh],.ecom-subtab,[data-fin-pane],[data-tab]');if(b)queueMicrotask(()=>load(b.hasAttribute('data-sel-int-refresh')));});
+ return {load,clear,render};
+})();
 
 </script>
 
