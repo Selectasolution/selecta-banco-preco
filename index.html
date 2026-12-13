@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-13-CORR-ML-ALERTA-01 | Conferencia comercial usa exclusivamente a ultima varredura sync valida; captura de concorrencia nao gera divergencia de preco. Sem avisos de normalidade. Sem alterar precos, margens ou rotinas. -->
 <!-- BUILD 2026-12-13-CORR-INDEX-HOMOL-01 | Cobertura de entregas sem data em todo o historico ML; resultado diario explicitamente parcial quando cobertura incompleta. Total logistica inclui admissao incremental. Sem mudanca de formulas, dados, Edge Functions ou crons. -->
 <!-- BUILD 2026-12-12-CORR-ML-INTEGRACAO-UI01 | Indicadores de integracao em Vendas, Rastreios e Financeiro/Auditoria. RPC SELECTA-ML-INTEGRACAO-V1 somente leitura, usuarios autorizados. Sem chamadas ML/MP, sem alteracoes nos motores, crons, vendas ou dados fiscais. -->
 <!-- BUILD 2026-12-11-CORR-ML-VENDAS-01 | Vendas dia ML usa data_confirmacao_ml (date_closed); fallback de criacao sinalizado quando ausente. Preserva data_solicitacao, demais canais, formulas, compras, rastreios, financeiro e fiscal. Requer coluna data_confirmacao_ml no Supabase. -->
@@ -6834,13 +6835,19 @@ const ecomAlvo={
     // BUILD 2026-08-26-E: marcador de leitura do historico (Analise Comercial)
     this.histLido={};
     try{ const hl=await sb.from('ecom_anuncio_hist_lido').select('mlb,lido_em'); if(!hl.error) (hl.data||[]).forEach(x=>{ if(x.mlb) this.histLido[x.mlb]=x.lido_em; }); }catch(e){ console.warn('histLido:',e.message); }
-    this.syncOk=null; this.syncDiv={}; this.syncOrfaos=null; this.syncDivCarregado=false; // BUILD 2026-10-24-A
+    this.syncOk=null; this.syncDiv={}; this.syncPrecos={}; this.syncOrfaos=null; this.syncDivCarregado=false; // BUILD 2026-10-24-A
     try{ const sr=await sb.from('ecom_sync_run').select('executado_em,modo,ok,erro,resumo').eq('modo','sync').order('executado_em',{ascending:false}).limit(1); // BUILD 2026-08-26-J: so o sync ve o catalogo inteiro; o full varre 25 por vez e zerava o semaforo dos demais
       if(!sr.error&&sr.data&&sr.data[0]){ const r0=sr.data[0]; this.syncQuandoIso=r0.executado_em; this.syncErro=r0.erro||null; /* BUILD 2026-10-16-A · V2 */ this.syncQuando=new Date(r0.executado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); this.syncOk=r0.ok===true;
         // BUILD 2026-08-26-C: estado atual gravado pela varredura (v4.3): resumo.divergentes (sync) ou resumo.sync.divergentes (full)
         const rs=r0.resumo||{}; const dv=Array.isArray(rs.divergentes)?rs.divergentes:(rs.sync&&Array.isArray(rs.sync.divergentes)?rs.sync.divergentes:[]);
         this.syncDivCarregado=Array.isArray(rs.divergentes)||(rs.sync&&Array.isArray(rs.sync.divergentes));
         dv.forEach(d=>{ const k=this._normMlb(d.mlb); if(k) (this.syncDiv[k]=this.syncDiv[k]||[]).push(d); });
+        // CORR-ML-ALERTA-01: prova do preco efetivo da MESMA varredura, nunca do snapshot de concorrencia.
+        const pc=Array.isArray(rs.precos_classificacao)?rs.precos_classificacao:[];
+        const cov=rs.cobertura||{};
+        if(rs.integridade_api_ok===true&&rs.publicacao_atomica===true&&cov.recusa_ou_limite===false&&Number(cov.esperados)>0&&cov.esperados===cov.precos_validos&&cov.esperados===cov.detalhes_validos){
+          const seen=new Set(); pc.forEach(d=>{const k=this._normMlb(d.mlb);if(!k)return;if(seen.has(k)){delete this.syncPrecos[k];return;}seen.add(k);this.syncPrecos[k]=d;});
+        }
         this.syncOrfaos=Array.isArray(rs.sem_cadastro)?rs.sem_cadastro:null; /* BUILD 2026-10-24-A: lista de orfaos (ml-market v4.6); null = Edge anterior */ }
     }catch(e){ console.warn('syncRun:',e.message); }
     this.renderVigilancia(); // BUILD 2026-10-16-A · V2
@@ -6939,7 +6946,7 @@ const ecomAlvo={
     try{ const sr=await sb.from('ecom_sync_run').select('executado_em,ok,erro').eq('modo','sync').order('executado_em',{ascending:false}).limit(1);
       if(!sr.error&&sr.data&&sr.data[0]){ const r0=sr.data[0]; const antes=this.syncQuandoIso;
         const novo=!antes||new Date(r0.executado_em).getTime()>new Date(antes).getTime();
-        if(novo){this.syncDiv={};this.syncOrfaos=null;this.syncDivCarregado=false;}
+        if(novo){this.syncDiv={};this.syncPrecos={};this.syncOrfaos=null;this.syncDivCarregado=false;}
         this.syncQuandoIso=r0.executado_em; this.syncOk=r0.ok===true; this.syncErro=r0.erro||null;
         this.syncQuando=new Date(r0.executado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
         this.renderVigilancia();
@@ -7233,7 +7240,22 @@ const ecomAlvo={
   // estado: 'div' (preco/promocao diferem do ML agora) · 'ok' (iguais) · 'na' (sem varredura valida)
   divergencia(an){ const out={estado:'na',itens:[]};
     if(!an||!an.anuncio_mlb) return out; if(!this._syncRecente()||!this.syncDivCarregado) return out;
-    const k=this._normMlb(an.anuncio_mlb); out.itens=(this.syncDiv&&this.syncDiv[k])||[];
+    const k=this._normMlb(an.anuncio_mlb);
+    // Se o registro mudou depois da leitura, a divergencia antiga nao e mais prova.
+    const tSync=Date.parse(this.syncQuandoIso||'');
+    const hist=(this.altHist&&this.altHist[k])||[];
+    const ult=[this.ultAlteracao&&this.ultAlteracao[k],...hist.map(x=>x.criado_em)].map(x=>Date.parse(x||'')).filter(Number.isFinite);
+    if(ult.some(t=>t>tSync)) return out;
+    const num=v=>v!=null&&v!==''&&Number.isFinite(Number(v))?Math.round(Number(v)*100):null;
+    const eq=(a,b)=>num(a)===num(b);
+    const tipo=String((an.preco_promocao!=null&&an.tipo_promocao)?an.tipo_promocao:(an.tipo_anuncio||'classico')).toLowerCase();
+    out.itens=((this.syncDiv&&this.syncDiv[k])||[]).filter(d=>{
+      if(d.tipo==='PRECO') return eq(d.app,an.preco)&&!eq(d.ml,an.preco);
+      if(d.tipo==='PROMOCAO') return eq(d.app,an.preco_promocao)&&!eq(d.ml,an.preco_promocao);
+      if(d.tipo==='TIPO') return String(d.app||'').toLowerCase()===tipo&&String(d.ml||'').toLowerCase()!==tipo;
+      if(d.tipo==='STATUS') return an.ativo!==false&&!an.pausado&&d.app==='ativo'&&d.ml!==d.app;
+      return false;
+    });
     out.estado=out.itens.length?'div':'ok'; return out; },
   toggleSug(anid, mlb){
     const box=document.querySelector('[data-alsugbox="'+anid+'"]'); if(!box) return;
@@ -8094,28 +8116,32 @@ const ecomAlvo={
 
   async renderIntegridade(anns,prodMap,el){
     if(!el) return;
-    el.innerHTML='<div class="atv-integ n">verificando referências comerciais…</div>';
-    try{
-      const rows=await this.carregarReferenciasComerciais();
-      if(rows===null) throw new Error('Consulta validada indisponível');
-      const ea=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const byMlb={}; (anns||[]).filter(a=>!a.pausado).forEach(a=>{byMlb[this._normMlb(a.anuncio_mlb)]=a;});
-      const cont={ATUAL:0,ANTIGA:0,INDISPONIVEL:0}; const diverg=[], zumbi=[];
-      Object.values(byMlb).forEach(an=>{
-        const r=this.snapAtual[this._normMlb(an.anuncio_mlb)],q=this._refQualidade(r);cont[q]++;
-        if(q!=='ATUAL') return;
-        const cod=String(an.produto_codigo||'').trim().toUpperCase();
-        if(cod&&!prodMap[cod]) zumbi.push(an.anuncio_mlb);
-        const p=r.preco==null?null:+r.preco;
-        if(p!=null&&Math.abs(p-(+an.preco||0))>=0.011&&(an.preco_promocao==null||Math.abs(p-(+an.preco_promocao))>=0.011)) diverg.push({mlb:an.anuncio_mlb,p});
+    // CORR-ML-ALERTA-01: a captura full serve a concorrencia, nao a conferencia de cadastro.
+    // A faixa fica vazia quando nao ha divergencia confirmada; falhas de sync ja aparecem na vigilancia.
+    const ea=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fR=x=>x==null?'sem registro':'R$ '+Number(x).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const rot={PRECO:'preço',PROMOCAO:'promoção',TIPO:'tipo',STATUS:'status'};
+    const diverg=[],zumbi=[];
+    if(this._syncRecente()&&this.syncDivCarregado){
+      (anns||[]).filter(a=>a.ativo!==false&&!a.pausado).forEach(an=>{
+        const dv=this.divergencia(an);
+        if(dv.estado==='div') dv.itens.forEach(d=>{const monetario=['PRECO','PROMOCAO'].includes(d.tipo);diverg.push('#'+ea(an.anuncio_mlb)+' · '+ea(rot[d.tipo]||d.tipo)+' · ML '+ea(monetario?fR(d.ml):d.ml)+' / APP '+ea(monetario?fR(d.app):d.app));});
+        const k=this._normMlb(an.anuncio_mlb),cod=String(an.produto_codigo||'').trim().toUpperCase();
+        const p=this.syncPrecos&&this.syncPrecos[k];
+        // Preco efetivo divergente nao autoriza inferir preco cheio ou promocao.
+        // Exibir apenas aqui; nunca alimentar _estadoMl ou liberar alinhamento pelo Editar.
+        const num=v=>v!=null&&v!==''&&Number.isFinite(Number(v))?Math.round(Number(v)*100):null;
+        const vig=an.preco_promocao!=null?an.preco_promocao:an.preco;
+        if(dv.estado!=='na'&&p&&num(p.efetivo)>0&&num(vig)>0&&num(p.app_vigente)===num(vig)&&num(p.efetivo)!==num(an.preco)&&num(p.efetivo)!==num(an.preco_promocao)&&!dv.itens.some(d=>d.tipo==='PRECO'||d.tipo==='PROMOCAO'))
+          diverg.push('#'+ea(an.anuncio_mlb)+' · preço efetivo · ML '+ea(fR(p.efetivo))+' / APP '+ea(fR(vig)));
+        if(p&&cod&&!prodMap[cod])zumbi.push(an.anuncio_mlb);
       });
-      let h='<div class="atv-integ '+(cont.ANTIGA||cont.INDISPONIVEL?'a':'v')+'">Referências comerciais · '+cont.ATUAL+' atuais · '+cont.ANTIGA+' antigas · '+cont.INDISPONIVEL+' indisponíveis. '+(cont.ANTIGA||cont.INDISPONIVEL?'Dados não atuais não confirmam divergência ou saída do ML.':'Referências atuais disponíveis.')+'</div>';
-      if(diverg.length) h+='<div class="atv-integ a">⚠ Divergências confirmadas na referência atual: '+diverg.map(d=>'#'+ea(d.mlb)+' R$ '+d.p.toLocaleString('pt-BR',{minimumFractionDigits:2})).join(' · ')+' — conferir antes de corrigir.</div>';
-      if(zumbi.length) h+='<div class="atv-integ a">⚠ Produto ausente no catálogo local: '+zumbi.map(ea).join(' · ')+' — verificar cadastro.</div>';
-      if(!this._syncRecente()) h+='<div class="atv-integ n">Órfãos ML: sem varredura completa recente; não é possível confirmar ausência.</div>';
-      else { const orfaos=this._orfaosVivos(); h+='<div class="atv-integ n">Órfãos ML: '+(orfaos===null?'indisponível':orfaos.length+' na varredura recente')+'</div>'; }
-      el.innerHTML=h;
-    }catch(e){ el.innerHTML='<div class="atv-integ a">⚠ Integridade não verificável. Consulte os registros de sincronização.</div>'; }
+    }
+    let h='';
+    if(diverg.length) h+='<div class="atv-integ a">⚠ Divergências confirmadas na leitura ML × APP: '+diverg.join(' · ')+'</div>';
+    if(zumbi.length) h+='<div class="atv-integ a">⚠ Produto ausente no catálogo local: '+zumbi.map(ea).join(' · ')+'</div>';
+    // Orfaos reais continuam no alerta proprio renderOrfaos; nao repetir o contador neste bloco.
+    el.innerHTML=h;
   },
   async importarIndividual(mlb){
     const ta=this._g('atv-ta-'+mlb), msg=this._g('atv-msg-'+mlb);
