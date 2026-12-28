@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-28-VENDAS-UX01 | Indicadores Vendas ocultos; calendário operacional com busca por dia e mês; PDF compras pendentes por envio e PDF vendas por data comercial. Sem alteração de SQL, Edge, crons ou fórmulas. -->
 <!-- BUILD 2026-12-13-CORR-ML-ALERTA-01 | Conferencia comercial usa exclusivamente a ultima varredura sync valida; captura de concorrencia nao gera divergencia de preco. Sem avisos de normalidade. Sem alterar precos, margens ou rotinas. -->
 <!-- BUILD 2026-12-13-CORR-INDEX-HOMOL-01 | Cobertura de entregas sem data em todo o historico ML; resultado diario explicitamente parcial quando cobertura incompleta. Total logistica inclui admissao incremental. Sem mudanca de formulas, dados, Edge Functions ou crons. -->
 <!-- BUILD 2026-12-12-CORR-ML-INTEGRACAO-UI01 | Indicadores de integracao em Vendas, Rastreios e Financeiro/Auditoria. RPC SELECTA-ML-INTEGRACAO-V1 somente leitura, usuarios autorizados. Sem chamadas ML/MP, sem alteracoes nos motores, crons, vendas ou dados fiscais. -->
@@ -2478,6 +2479,19 @@
 .fn-dia .un,.fn-dia .cp,.fn-dia .lc,.fn-dia .lr{font-family:var(--emono);text-align:right;white-space:nowrap}
 .fn-dia .pdf{justify-self:end}
 .fn-dia .k{display:none}
+#ecom-sub-vendas .fn-dia,#ecom-sub-vendas .fn-dia-head{grid-template-columns:26px minmax(122px,1.2fr) 45px minmax(105px,1fr) minmax(110px,1fr) minmax(150px,1.4fr) minmax(190px,auto);gap:10px}
+#ecom-sub-vendas .fn-dia .pdf-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+#ecom-sub-vendas .fn-dia .pdf-actions button{white-space:nowrap}
+#ecom-sub-vendas .fn-dia .lr{white-space:normal}
+@media(max-width:1100px){
+ #ecom-sub-vendas .fn-dia-head{display:none}
+ #ecom-sub-vendas .fn-dia{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ix dia dia" ". un cp" ". lc lr" ". pdf pdf";gap:5px 8px}
+ #ecom-sub-vendas .fn-dia .ix{grid-area:ix} #ecom-sub-vendas .fn-dia .dia{grid-area:dia}
+ #ecom-sub-vendas .fn-dia .un{grid-area:un} #ecom-sub-vendas .fn-dia .cp{grid-area:cp} #ecom-sub-vendas .fn-dia .lc{grid-area:lc} #ecom-sub-vendas .fn-dia .lr{grid-area:lr}
+ #ecom-sub-vendas .fn-dia .pdf-actions{grid-area:pdf;justify-content:flex-start}
+ #ecom-sub-vendas .fn-dia .un,#ecom-sub-vendas .fn-dia .cp,#ecom-sub-vendas .fn-dia .lc,#ecom-sub-vendas .fn-dia .lr{text-align:left;white-space:normal;overflow-wrap:anywhere}
+ #ecom-sub-vendas .fn-dia .k{display:block;font-size:10px;color:var(--emuted);text-transform:uppercase}
+}
 @media (max-width:980px){
   .fn-dia-head{display:none}
   .fn-dia{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 70px;grid-template-areas:"ix dia dia pdf" ". un cp cp" ". lc lr lr";gap:2px 8px;padding:8px 0;font-size:13px}
@@ -2566,12 +2580,19 @@
         <h3>Vendas dia <span id="vd-dia-data" style="color:var(--emuted);font-weight:400;font-size:12px;text-transform:none;letter-spacing:0"></span></h3>
         <div id="vd-dia" class="vd-tiles"><div class="ph">carregando…</div></div>
       </div>
-      <section class="ecard sel-int-panel" data-sel-int="vendas" aria-label="Integração ML × APP">
+      <section class="ecard sel-int-panel" data-sel-int="vendas" aria-label="Integração ML × APP" hidden style="display:none!important">
   <div class="sel-int-head"><h3>Integração ML × APP</h3><button type="button" data-sel-int-refresh>Atualizar indicadores</button></div>
   <div class="sel-int-content" role="status" aria-live="polite">Consulte a situação da integração.</div>
 </section>
       <div class="ecard" style="margin-bottom:14px"><!-- BUILD 2026-10-10-A / 12-A: uma linha por dia de envio, PDF por linha -->
         <h3>Compras / envio dia</h3>
+        <div id="fn-dia-filtros" style="display:flex;gap:8px 12px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px">
+          <div class="efield" style="margin:0"><label for="fn-dia-busca">Pesquisar dia</label><input class="vinput mono" id="fn-dia-busca" type="date"></div>
+          <div class="efield" style="margin:0"><label for="fn-dia-mes">Mês completo</label><input class="vinput mono" id="fn-dia-mes" type="month"></div>
+          <button type="button" class="vbtn sm" id="fn-dia-vermes">Ver mês inteiro</button>
+          <button type="button" class="vbtn sm" id="fn-dia-padrao">Voltar à fila</button>
+          <span id="fn-dia-modo" style="font-size:11.5px;color:var(--emuted)">Atrasados, hoje e próximos 5 dias</span>
+        </div>
         <div id="fn-compras-dia" style="font-size:15px"><span class="ph">carregando…</span></div>
       </div>
       <div class="ecard" style="margin-bottom:14px;display:none"><!-- BUILD 2026-10-12-A: oculto (Igor: tudo vem do ML); a lista segue alimentando a faixa e o PDF -->
@@ -3545,6 +3566,7 @@ function showLoginError(msg) {
 
 async function logout() {
   if(typeof selectaIntegracaoUI!=='undefined')selectaIntegracaoUI.clear();
+  if(typeof ecomFinanceiro!=='undefined'){ecomFinanceiro._comprasSeq=(ecomFinanceiro._comprasSeq||0)+1;ecomFinanceiro._comprasDados=null;ecomFinanceiro._comprasUid=null;ecomFinanceiro._comprasModo='fila';document.getElementById('fn-dia-busca').value='';document.getElementById('fn-dia-mes').value='';}
   if(typeof selectaIndex!=='undefined')selectaIndex.clear();
   if(typeof finMacro!=='undefined') finMacro.limpar();
   await sb.auth.signOut();
@@ -6169,10 +6191,13 @@ const ecomVendas={
   },
   async pdfCompra(dia){ // BUILD 2026-10-10-A: dia = 'AAAA-MM-DD' | 'sem' (sem data de envio) | undefined (fila inteira)
     if(!window.jspdf||!window.jspdf.jsPDF||typeof (new window.jspdf.jsPDF()).autoTable!=='function'){ alert('Biblioteca de PDF ainda carregando. Tente novamente em alguns segundos.'); return; }
-    const fonte=(typeof ecomFinanceiro!=='undefined'&&Array.isArray(ecomFinanceiro._fila))?ecomFinanceiro._fila:(this.itens||[]);
+    let fonte;
+    try{ const r=await selectaPaginar('ecom_vendas','id,status,produto_codigo,produto,marca,modelo,quantidade,prazo_postagem,ocorrencia',q=>q.eq('status','a_enviar'));
+      if(r.error) throw r.error; fonte=r.data||[];
+    }catch(e){ alert('Não foi possível consultar as compras atualizadas. PDF não gerado: '+(e.message||e)); return; }
     const kDia=(dia===undefined||dia===null)?null:(dia==='sem'?'':String(dia));
     const base=fonte.filter(v=>(v.status==null||v.status==='a_enviar')&&!v.ocorrencia&&(kDia===null||this.diaEnvio(v)===kDia));
-    if(!base.length){ alert(kDia===null?'Nenhum item a enviar na fila \u2014 nada a comprar.':'Nenhum item a enviar em '+this.diaLabel(kDia)+'.'); return; }
+    if(!base.length&&kDia===null){ alert('Nenhum item a enviar na fila — nada a comprar.'); return; }
     // descricao completa: nome canonico do catalogo (mesma regra do catNome); fallback = campos da propria venda; SEM_CADASTRO = titulo ML
     const cat={}; const cods=[...new Set(base.map(v=>v.produto_codigo).filter(Boolean))];
     if(cods.length){ try{ const r=await sb.from('ecom_produtos').select('codigo,produto,interface,marca,modelo,capacidade').in('codigo',cods);
@@ -6182,19 +6207,19 @@ const ecomVendas={
     base.forEach(v=>{ const k=(v.produto_codigo||'')+'|'+(v.produto||''); const q=Math.max(1,Math.round(+v.quantidade||1));
       if(!g.has(k)) g.set(k,{desc:nome(v),qtd:0}); g.get(k).qtd+=q; });
     const rows=[...g.values()].sort((a,b)=>a.desc.localeCompare(b.desc,'pt-BR'));
-    const hoje=new Date(); const dataPT=hoje.toLocaleDateString('pt-BR'); const dataFile=hoje.toISOString().slice(0,10);
+    const hoje=new Date(); const dataPT=kDia?kDia.split('-').reverse().join('/'):(kDia===''?'Sem data de envio':hoje.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})); const dataFile=this.hojeSP();
     const { jsPDF }=window.jspdf; const doc=new jsPDF(); const W=doc.internal.pageSize.width, H=doc.internal.pageSize.height;
     // BUILD 2026-08-25-D: documento ESCURO, identico ao app — pagina navy #0b1220, painel #111a2e, texto claro, acentos esmeralda/teal, logo no escuro como no header do site
     const NAVY=[11,18,32], PANEL=[17,26,46], LINE=[31,42,64], TXT=[232,236,243], MUTED=[136,148,168], TEAL=[45,212,191], EMER=[16,185,129];
     const fundo=()=>{ doc.setFillColor(...NAVY); doc.rect(0,0,W,H,'F');
       const logo=this._logoB64||null; if(logo){ try{ doc.addImage(logo,'PNG',14,9,52,22); }catch(e){} }
-      doc.setTextColor(...TXT); doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text('OR\u00c7AMENTO',W-14,18,{align:'right'});
+      doc.setTextColor(...TXT); doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.text('COMPRAS DO DIA',W-14,18,{align:'right'});
       doc.setTextColor(...TEAL); doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(dataPT,W-14,24,{align:'right'});
       doc.setDrawColor(...EMER); doc.setLineWidth(0.8); doc.line(14,36,W-14,36);
       doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(14,H-14,W-14,H-14);
       doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text('Selecta Solution',14,H-9); doc.text('p\u00e1gina '+doc.internal.getNumberOfPages(),W-14,H-9,{align:'right'}); };
     await this._logo(); fundo();
-    doc.autoTable({startY:44,head:[['#','DESCRI\u00c7\u00c3O','QTD']],body:rows.map((r,i)=>[String(i+1),r.desc,String(r.qtd)]),
+    doc.autoTable({startY:44,head:[['#','DESCRI\u00c7\u00c3O','QTD']],body:rows.length?rows.map((r,i)=>[String(i+1),r.desc,String(r.qtd)]):[['—','Nenhum item pendente de compra/envio','0']],
       theme:'plain',margin:{top:44,left:14,right:14,bottom:20},
       styles:{font:'helvetica',fontSize:10.5,cellPadding:{top:3.8,bottom:3.8,left:3,right:3},textColor:TXT,fillColor:PANEL,overflow:'linebreak'},
       headStyles:{fontSize:8,fontStyle:'bold',textColor:TEAL,fillColor:NAVY,cellPadding:{top:2,bottom:2.5,left:3,right:3}},
@@ -6208,6 +6233,43 @@ const ecomVendas={
       const f=new File([doc.output('blob')],fname,{type:'application/pdf'});
       if(navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:'Or\u00e7amento Selecta '+dataPT}); return; }
     } }catch(e){ if(e&&e.name==='AbortError') return; }
+    doc.save(fname);
+  },
+  // 2026-12-28: PDF comercial por data da venda, independente da fila de envio.
+  async pdfVendas(dia){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(dia||''))) return;
+    if(!window.jspdf||!window.jspdf.jsPDF||typeof (new window.jspdf.jsPDF()).autoTable!=='function'){ alert('Biblioteca de PDF ainda carregando. Tente novamente.'); return; }
+    const inicio=dia+'T00:00:00-03:00', fim=ecomFinanceiro.diaSomar(dia,1)+'T00:00:00-03:00';
+    let base;
+    try{ const r=await selectaPaginar('ecom_vendas','id,canal,ml_pedido_id,ml_pack_id,produto,produto_codigo,quantidade,preco_venda,status,data_solicitacao,data_confirmacao_ml',q=>q.or('and(data_confirmacao_ml.gte.'+inicio+',data_confirmacao_ml.lt.'+fim+'),and(data_solicitacao.gte.'+inicio+',data_solicitacao.lt.'+fim+')').order('data_solicitacao',{ascending:false}));
+      if(r.error) throw r.error;
+      base=(r.data||[]).filter(v=>{const d=new Date(v.canal==='mercado_livre'?(v.data_confirmacao_ml||v.data_solicitacao):v.data_solicitacao);return v.status!=='cancelado'&&!isNaN(d.getTime())&&this._spKey(d)===dia;});
+    }catch(e){ alert('Não foi possível consultar as vendas do dia. PDF não gerado: '+(e.message||e)); return; }
+    const doc=new window.jspdf.jsPDF(), W=doc.internal.pageSize.width,H=doc.internal.pageSize.height;
+    const NAVY=[11,18,32],PANEL=[17,26,46],TXT=[232,236,243],TEAL=[45,212,191],MUTED=[136,148,168];
+    const dataPT=dia.split('-').reverse().join('/'), fmt=n=>'R$ '+ecomFinanceiro.fmt(n);
+    const total=base.reduce((s,v)=>s+(Number(v.preco_venda)||0)*(Number(v.quantidade)||1),0);
+    const n=new Set(base.map(v=>String(v.ml_pack_id||v.ml_pedido_id||v.id))).size;
+    const provis=base.filter(v=>v.canal==='mercado_livre'&&!v.data_confirmacao_ml).length;
+    await this._logo();
+    const fundo=()=>{ doc.setFillColor(...NAVY);doc.rect(0,0,W,H,'F');
+      if(this._logoB64){try{doc.addImage(this._logoB64,'PNG',14,9,52,22);}catch(e){}}
+      doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('VENDAS DO DIA',W-14,18,{align:'right'});
+      doc.setTextColor(...TEAL);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(dataPT,W-14,24,{align:'right'});
+      doc.setDrawColor(16,185,129);doc.setLineWidth(.8);doc.line(14,36,W-14,36);
+      doc.setTextColor(...TXT);doc.setFontSize(10);doc.text(n+' venda(s)  |  '+this.unid(base)+' un.  |  Faturamento: '+fmt(total),14,43);
+      if(provis){doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(provis+' registro(s) sem confirmação ML: data de criação provisória.',14,49);}
+      doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text('Selecta Solution',14,H-9);doc.text('Página '+doc.internal.getNumberOfPages(),W-14,H-9,{align:'right'});};
+    fundo();
+    doc.autoTable({startY:54,margin:{top:54,left:14,right:14,bottom:20},theme:'plain',
+      head:[['PEDIDO ML','PRODUTO / SKU','QTD','UNITÁRIO','TOTAL']],
+      body:base.length?base.map(v=>[String(v.ml_pedido_id||v.id),[v.produto||'(sem descrição)',v.produto_codigo||''].filter(Boolean).join(' / '),String(v.quantidade||1),fmt(Number(v.preco_venda)||0),fmt((Number(v.preco_venda)||0)*(Number(v.quantidade)||1))]):[['—','Nenhuma venda registrada','0','—',fmt(0)]],
+      styles:{font:'helvetica',fontSize:9,cellPadding:3,textColor:TXT,fillColor:PANEL,overflow:'linebreak'},
+      headStyles:{fontSize:8,fontStyle:'bold',textColor:TEAL,fillColor:NAVY},
+      columnStyles:{0:{cellWidth:34},2:{cellWidth:13,halign:'center'},3:{cellWidth:28,halign:'right'},4:{cellWidth:30,halign:'right'}},
+      willDrawPage:d=>{if(d.pageNumber>1)fundo();}});
+    const fname='vendas_dia_'+dia+'.pdf';
+    try{if(window.matchMedia&&matchMedia('(pointer:coarse)').matches&&navigator.share&&navigator.canShare){const f=new File([doc.output('blob')],fname,{type:'application/pdf'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Vendas Selecta '+dataPT});return;}}}catch(e){if(e&&e.name==='AbortError')return;}
     doc.save(fname);
   },
   // "postado" abre confirmação inline: data/hora da postagem (prefill agora) — confirmar PARA o cronômetro
@@ -6244,9 +6306,28 @@ const ecomFinanceiro={
   async load(){ this.cur=null; await selectaUSD.atualizar(true); await this.loadList(); this.termometro(); }, // USD-02: compras futuras com PTAX, termometro historico intocado
   // BUILD 2026-08-17-A: quadrante de leitura rapida — capital do dia (ecom_vw_compras_dia, somente leitura)
   // BUILD 2026-11-15-FIN04: quadro por dia de envio simplificado (sem coluna de antecipação) + lucro realizado por dia de entrega.
+  diaSomar(k,n){const d=new Date(k+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);},
+  diasCalendario(itens,hoje,modo='fila',valor=''){
+    const mapa=new Map(ecomVendas.porDia(itens).map(g=>[g.k,g.itens]));
+    let dias=[];
+    if(modo==='dia'&&/^\d{4}-\d{2}-\d{2}$/.test(valor))dias=[valor];
+    else if(modo==='mes'&&/^\d{4}-\d{2}$/.test(valor)){
+      for(let k=valor+'-01';k.slice(0,7)===valor;k=this.diaSomar(k,1))dias.push(k);
+    }else{
+      dias=[...mapa.keys()].filter(k=>k&&k<hoje).sort();
+      for(let i=0;i<=5;i++)dias.push(this.diaSomar(hoje,i));
+      if(mapa.has(''))dias.push('');
+    }
+    return dias.map(k=>({k,itens:mapa.get(k)||[]}));
+  },
   async comprasDia(itens){ const box=this._g('fn-compras-dia'); if(!box) return;
     const V=ecomVendas, vivos=(itens||[]).filter(v=>!v.ocorrencia);
-    if(!vivos.length){ box.innerHTML='<div class="ph">nenhum pedido a enviar</div>'; return; }
+    this._comprasDados=itens||[];this._comprasUid=state.user?.id;
+    const seq=this._comprasSeq=(this._comprasSeq||0)+1, uid=state.user?.id, hoje=V.hojeSP();
+    const mesEl=this._g('fn-dia-mes'),busca=this._g('fn-dia-busca');
+    const modo=this._comprasModo||'fila',valor=modo==='dia'?busca.value:modo==='mes'?mesEl.value:'';
+    if(!mesEl.value)mesEl.value=hoje.slice(0,7);
+    const nota=this._g('fn-dia-modo');if(nota)nota.textContent=modo==='dia'?'Dia pesquisado':modo==='mes'?'Todos os dias do mês':'Atrasados, hoje e próximos 5 dias';
     const soma=arr=>{ let custo=0, sc=0, luc=0, pend=0;
       arr.forEach(v=>{ const q=Math.max(1,Math.round(+v.quantidade||1));
         const custoHoje=this._custosHoje&&v.produto_codigo?this._custosHoje[v.produto_codigo]:null;
@@ -6256,18 +6337,20 @@ const ecomFinanceiro={
       });
       return {custo,sc,luc,pend,calculados:arr.length-pend,u:V.unid(arr)};
     };
-    const grupos=V.porDia(vivos), chaves=grupos.map(g=>g.k).filter(Boolean);
+    const grupos=this.diasCalendario(vivos,hoje,modo,valor), chaves=grupos.map(g=>g.k).filter(Boolean);
     const real=await this.lucrosRealizadosPorDia(chaves);
+    if(seq!==this._comprasSeq||uid!==state.user?.id)return;
     let h='<div class="fn-dia-head"><span>#</span><span>envio</span><span>un.</span><span>compra</span><span>lucro previsto</span><span>resultado calculado entregue · antes de tributos/MP</span><span></span></div>';
     h+=grupos.map((g,ix)=>{ const x=soma(g.itens), lr=Number((real.mapa||{})[g.k]||0), lrPend=Number((real.pend||{})[g.k]||0), lrCont=Number((real.cont||{})[g.k]||0), lrAusente=real.erro||((lrCont===0)&&(real.semData==null||real.semData>0))||(lrCont>0&&lrCont===lrPend);
       return '<div class="fn-dia">'
         +'<span class="ix">'+(ix+1)+'.</span>'
-        +'<span class="dia" style="font-weight:700;color:'+V.diaCor(g.k)+'">'+V.diaLabel(g.k)+V.diaTag(g.k)+'</span>'
+        +'<span class="dia" style="font-weight:700;color:'+(g.k&&g.k<hoje&&!g.itens.length?'var(--emuted)':V.diaCor(g.k))+'">'+V.diaLabel(g.k)+(g.k?' / '+g.k.slice(0,4):'')+((g.itens.length||g.k===hoje)?V.diaTag(g.k):'')+'</span>' 
         +'<span class="un"><span class="k">un.</span><span>'+x.u+'</span></span>'
         +'<span class="cp"><span class="k">compra</span><span style="color:var(--eteal);font-weight:600">R$ '+this.fmt(x.custo)+(x.sc>0?' <span style="color:var(--eamber)" title="'+x.sc+' item(ns) sem USD ou PTAX válida — valor parcial">*</span>':'')+'</span></span>'
         +'<span class="lc"><span class="k">lucro previsto</span><span style="color:'+(x.luc>=0?'var(--eemerald)':'var(--ered)')+'">'+(x.calculados>0?'R$ '+this.fmt(x.luc):'—')+(x.pend>0?' <span style="color:var(--eamber)" title="'+x.pend+' item(ns) com dados de custo/tarifas incompletos — fora da soma">*</span>':'')+'</span></span>'
         +'<span class="lr"><span class="k">resultado calculado entregue · antes de tributos/MP</span><span style="color:'+(lr>=0?'var(--eteal)':'var(--ered)')+'">'+(lrAusente?'—':'R$ '+this.fmt(lr))+(!lrAusente&&(real.semData==null||real.semData>0)?' <span style="color:var(--eamber)" title="Cobertura histórica de entregas ML incompleta ou não confirmada — valor parcial, não homologado">(parcial)</span>':'')+(lrPend>0?' <span style="color:var(--eamber)" title="'+lrPend+' produto(s) entregue(s) no dia sem lucro fechado — fora da soma">*</span>':'')+'</span></span>'
-        +'<button class="vbtn sm pdf" data-pdfdia="'+(g.k||'sem')+'" title="PDF para o fornecedor: itens deste dia de envio (descrição + quantidade, sem preço)">📄 PDF</button></div>'; }).join('');
+        +'<span class="pdf-actions"><button type="button" class="vbtn sm" data-pdfdia="'+(g.k||'sem')+'" title="Compras pendentes por prazo de envio: descrição e quantidade">📄 Compras</button>'
+        +(g.k?'<button type="button" class="vbtn sm" data-pdfvendasdia="'+g.k+'" title="Vendas pela data comercial, independente do envio">📄 Vendas</button>':'')+'</span></div>'; }).join('');
     if(real.erro||real.semData==null||real.semData>0)h+='<div class="ph" style="color:var(--eamber)">'+(real.erro?'Consulta de entregas indisponível. ':'' )+(real.semData==null?'Cobertura das datas de entrega ML não confirmada.':real.semData>0?real.semData+' registros ML entregues sem data de entrega em todo o histórico. Não é possível determinar a qual dia pertencem. Os resultados por dia exibidos são parciais, não homologados.':'')+'</div>';
     box.innerHTML=h;
   },
@@ -6333,7 +6416,7 @@ const ecomFinanceiro={
         (rfx.data||[]).forEach(p=>{ this._custosHoje[p.codigo]=p.custo_reposicao_brl==null?null:Number(p.custo_reposicao_brl); });
       }catch(e){ console.warn('Previsao de compras USD/PTAX indisponivel:',e.message); this._custosHoje={}; } }
       this.renderList(itens); await this.comprasDia(itens);
-    }catch(e){ this.parkForm(); box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; const fx=this._g('fn-compras-dia'); if(fx) fx.innerHTML='<span style="color:var(--ered)">erro: '+e.message+'</span>'; }
+    }catch(e){ this._comprasDados=null;this._comprasSeq=(this._comprasSeq||0)+1;this.parkForm(); box.innerHTML='<div class="ph" style="color:var(--ered)">erro: '+e.message+'</div>'; const fx=this._g('fn-compras-dia'); if(fx) fx.innerHTML='<span style="color:var(--ered)">erro: '+e.message+'</span>'; }
   },
   // COM03: projeção operacional apenas. Datas anteriores preservam 4% e reserva histórica 6%; novas vendas 7,5%, sem reserva, MP 5% do líquido previsto.
   // Nunca grava em ecom_vendas. O resultado efetivo depende da conciliação MP e do cálculo server-side ainda em auditoria.
@@ -9276,7 +9359,13 @@ $$('.ecom-subtab').forEach(b=>b.addEventListener('click',()=>{
   if(list) list.addEventListener('click',e=>{ const it=e.target.closest('[data-fid]'); if(it) ecomFinanceiro.selecionar(it.dataset.fid); });
   ['fn-com','fn-tar','fn-fre','fn-cus','fn-onus'].forEach(id=>{ const el=ecomFinanceiro._g(id); if(el){ el.addEventListener('input',()=>ecomFinanceiro.recalc()); el.addEventListener('change',()=>ecomFinanceiro.recalc()); } });
   const sv=ecomFinanceiro._g('fn-save'); if(sv) sv.addEventListener('click',()=>ecomFinanceiro.fechar());
-  const fx=ecomFinanceiro._g('fn-compras-dia'); if(fx) fx.addEventListener('click',e=>{ const b=e.target.closest('[data-pdfdia]'); if(b) ecomVendas.pdfCompra(b.dataset.pdfdia); }); // BUILD 2026-10-10-A
+  const fx=ecomFinanceiro._g('fn-compras-dia'); if(fx) fx.addEventListener('click',async e=>{const b=e.target.closest('[data-pdfdia],[data-pdfvendasdia]');if(!b||b.disabled)return;b.disabled=true;try{if(b.hasAttribute('data-pdfdia'))await ecomVendas.pdfCompra(b.dataset.pdfdia);else await ecomVendas.pdfVendas(b.dataset.pdfvendasdia);}catch(err){alert('Erro ao gerar PDF: '+(err.message||err));}finally{b.disabled=false;}});
+  const buscaDia=ecomFinanceiro._g('fn-dia-busca'), mesDia=ecomFinanceiro._g('fn-dia-mes');
+  const filtrar=modo=>{ecomFinanceiro._comprasModo=modo;const dados=ecomFinanceiro._comprasDados;if(Array.isArray(dados)&&ecomFinanceiro._comprasUid===state.user?.id)ecomFinanceiro.comprasDia(dados);else ecomFinanceiro.load();};
+  buscaDia.addEventListener('change',()=>{if(buscaDia.value){mesDia.value=buscaDia.value.slice(0,7);filtrar('dia');}else filtrar('fila');});
+  mesDia.addEventListener('change',()=>{if(mesDia.value){buscaDia.value='';filtrar('mes');}else filtrar('fila');});
+  ecomFinanceiro._g('fn-dia-vermes').addEventListener('click',()=>{if(!mesDia.value)mesDia.value=ecomVendas.hojeSP().slice(0,7);buscaDia.value='';filtrar('mes');});
+  ecomFinanceiro._g('fn-dia-padrao').addEventListener('click',()=>{buscaDia.value='';mesDia.value=ecomVendas.hojeSP().slice(0,7);filtrar('fila');});
   // BUILD 2026-10-12-A: ao voltar ao app, a sub-aba aberta recarrega (o "hoje" vira sozinho apos a meia-noite)
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState!=='visible') return;
     const pv=document.getElementById('ecom-sub-vendas'), pr=document.getElementById('ecom-sub-rastreios');
