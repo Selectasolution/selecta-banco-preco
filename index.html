@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-28-CORR-SHOPEE-INDEX-01 | Shopee: margem prevista com frete ausente provisionado; validação de cadastro e edição, rótulos e atualização de importação. Preserva Financeiro V2 e ML. -->
 <!-- BUILD 2026-12-28-VENDAS-UX01 | Indicadores Vendas ocultos; calendário operacional com busca por dia e mês; PDF compras pendentes por envio e PDF vendas por data comercial. Sem alteração de SQL, Edge, crons ou fórmulas. -->
 <!-- BUILD 2026-12-13-CORR-ML-ALERTA-01 | Conferencia comercial usa exclusivamente a ultima varredura sync valida; captura de concorrencia nao gera divergencia de preco. Sem avisos de normalidade. Sem alterar precos, margens ou rotinas. -->
 <!-- BUILD 2026-12-13-CORR-INDEX-HOMOL-01 | Cobertura de entregas sem data em todo o historico ML; resultado diario explicitamente parcial quando cobertura incompleta. Total logistica inclui admissao incremental. Sem mudanca de formulas, dados, Edge Functions ou crons. -->
@@ -11194,14 +11195,17 @@ const shopeeTab={
   },
   // ---------- MARGEM: unica conta do modulo (regua da casa, espelho da _simMargem do ML) ----------
   // pv = preco valido (promocao governa) · frete dif = 0 no simulador (sem tabela de frete Shopee)
-  margemDe(pv,campanha,custo,freteDiferencial=0){
+  margemDe(pv,campanha,custo,freteDiferencial=null){
     const t=this.tarifa(pv,campanha); if(!t||typeof custo!=='number'||!Number.isFinite(custo)||!(custo>0)||!(pv>0)) return null;
-    const frete=selectaPrec.num(freteDiferencial); if(frete==null||frete<0) return null;
+    const fretePrevisto=freteDiferencial==null;
+    const frete=fretePrevisto?0:selectaPrec.num(freteDiferencial); if(frete==null||frete<0) return null;
     const colchao=0, imposto=selectaPrec.pct(pv,7.5);
     const lucro=selectaPrec.r2(pv-t.total-custo-imposto-selectaPrec.r2(frete)), pct=lucro/pv*100;
-    return {t,colchao,imposto,lucro,pct,freteDiferencial:selectaPrec.r2(frete),libera:pct>=this.FIXOS.PISO};
+    return {t,colchao,imposto,lucro,pct,freteDiferencial:selectaPrec.r2(frete),fretePrevisto,libera:pct>=this.FIXOS.PISO};
   },
-  seloHtml(m){ if(!m) return ''; return m.libera?'<span class="selo lib">LIBERADO</span>':'<span class="selo neg">NEGADO</span>'; },
+  margemOrigem(m){ return m?.fretePrevisto?'Prevista · frete R$ 0 provisionado, não confirmado':'Prevista · frete informado R$ '+this.fmt(m?.freteDiferencial); },
+  margemErro(p,camp,custo,frete){ if(!(Number.isFinite(p)&&p>0)) return 'preço inválido'; if(!(typeof custo==='number'&&Number.isFinite(custo)&&custo>0)) return 'custo USD/PTAX não encontrado no Catálogo'; if(!this.tarifa(p,camp)) return 'tarifa Shopee indisponível para esta faixa'; if(frete!=null&&(selectaPrec.num(frete)==null||selectaPrec.num(frete)<0)) return 'frete diferencial inválido'; return 'dados comerciais incompletos'; },
+  seloHtml(m){ if(!m) return ''; return m.libera?'<span class="selo lib" title="Margem projetada, não conciliada">LIBERADO</span>':'<span class="selo neg">NEGADO</span>'; },
   quem(){ return (typeof state!=='undefined'&&state.user&&state.user.email)||null; },
   pvDe(a){ return (a.preco_promocao&&Number(a.preco_promocao)>0)?Number(a.preco_promocao):Number(a.preco); },
   // fronteira: compara o liquido atual com o liquido no teto da faixa anterior
@@ -11219,9 +11223,9 @@ const shopeeTab={
   // ---------- carga ----------
   async onEnter(){
     await selectaUSD.atualizar(true);
-    if(this.loaded){ try{ await this.loadCustos(); this.renderAll(); }catch(e){ this.toast('Erro ao atualizar custos USD/PTAX: '+e.message,true); } return; }
-    this.mes=this.mesAtual(); this.mesRl=this.mesAtual();
-    const d=this.hojeLocal(); this._g('shp-vd-data').value=d;
+    if(this._busy||this._imp) return;
+    if(!this.loaded){ this.mes=this.mesAtual(); this.mesRl=this.mesAtual();
+      const d=this.hojeLocal(); this._g('shp-vd-data').value=d; }
     try{
       const [tx,an,vd]=await Promise.all([
         sb.from('ecom_shopee_taxas').select('*').order('faixa_min'),
@@ -11297,12 +11301,12 @@ const shopeeTab={
     const camp=g('shp-al-camp').value==='1', pv=this.precoValidoForm();
     if(this.prodAl.custo==null){ box.innerHTML='<span style="color:var(--ered)">preço USD/PTAX pendente — margem bloqueada</span>'; return; }
     if(!(pv>0)){ box.innerHTML='<span style="color:var(--eemerald)">✓ '+esc(this.prodAl.produto||'')+'</span><span style="color:var(--emuted2)">· reposição PTAX '+F(this.prodAl.custo)+' · digite o preço</span>'; return; }
-    const m=this.margemDe(pv,camp,this.prodAl.custo);
+    const m=this.margemDe(pv,camp,this.prodAl.custo,selectaIndex.shopeeFrete({shopee_item_id:this._normItem(g('shp-al-item').value)}));
     if(!m){ box.innerHTML='<span style="color:var(--ered)">custo USD/PTAX ou tarifa indisponível — margem bloqueada</span>'; return; }
     const cor=m.pct>=10?'var(--eemerald)':m.pct>=5?'var(--eamber)':'var(--ered)';
     box.innerHTML='<b style="color:'+cor+';font-size:14px">'+m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</b>'
-      +'<span style="color:'+cor+'">'+F(m.lucro)+' líq.</span>'
-      +'<span class="faint" style="font-size:11px;color:var(--emuted2)">tarifa '+F(m.t.total)+' ('+esc(m.t.rotulo)+')'+(this.num(g('shp-al-promo').value)>0?' · promo':'')+' · cenário sem frete adicional (R$ 0 previsto)</span>'
+      +'<span style="color:'+cor+'">'+F(m.lucro)+' previsto</span>'
+      +'<span class="faint" style="font-size:11px;color:var(--emuted2)">tarifa '+F(m.t.total)+' ('+esc(m.t.rotulo)+')'+(this.num(g('shp-al-promo').value)>0?' · promo':'')+' · '+esc(this.margemOrigem(m))+'</span>'
       +this.seloHtml(m);
     const f=this.fronteira(pv,camp); if(f){ warn.className='warnline '+f.tipo; warn.textContent=f.msg; }
   },
@@ -11316,6 +11320,11 @@ const shopeeTab={
     if(!this._itemValido(item)){ msg.className='hintline err'; msg.textContent='Item ID inválido. Use o nº do anúncio na Shopee (só dígitos, ex.: 26082210123).'; return; }
     if(this.anuncios.some(a=>String(a.shopee_item_id||'')===item&&a.id!==this.editId)){ msg.className='hintline err'; msg.textContent='Item ID '+item+' já cadastrado em outro anúncio.'; return; }
     if(!this.prodAl||this.prodAl.codigo!==cod){ msg.className='hintline err'; msg.textContent='Valide o código no Catálogo (produto ativo).'; return; }
+    const promoRaw=(g('shp-al-promo').value||'').trim();
+    if(promoRaw!==''&&(!(promo>0)||promo>=preco)){ msg.className='hintline err'; msg.textContent='Promoção inválida: informe valor positivo menor que o preço cheio.'; return; }
+    const camp=g('shp-al-camp').value==='1', pv=promo>0?promo:preco, frete=selectaIndex.shopeeFrete({shopee_item_id:item});
+    const margem=this.margemDe(pv,camp,this.prodAl.custo,frete);
+    if(!margem||!margem.libera){ msg.className='hintline err'; msg.textContent=margem?'NEGADO — margem prevista abaixo de 10%.':this.margemErro(pv,camp,this.prodAl.custo,frete); return; }
     const dados={codigo:cod,shopee_item_id:item,titulo:tit,preco,
       preco_promocao:(promo>0)?promo:null,campanha:g('shp-al-camp').value==='1',
       data_publicacao:g('shp-al-pub').value||null};
@@ -11365,7 +11374,7 @@ const shopeeTab={
         +'<td class="n">'+this.esc(a.codigo)+'</td><td class="n">'+this.esc(a.shopee_item_id||'—')+'</td>'
         +'<td>'+this.esc(a.titulo)+'</td>'
         +'<td class="n">R$ '+this.fmt(pv)+(a.preco_promocao?' <span style="color:var(--emuted2)">(promo)</span>':'')+(a.campanha?' <span style="color:var(--eamber)">⚑</span>':'')+'</td>'
-        +'<td class="n">'+marg+'</td>'
+        +'<td class="n" title="'+this.esc(m?this.margemOrigem(m):'Margem indisponível')+'">'+marg+(m?' <small>prev.</small>':'')+'</td>'
         +'<td><button class="vbtn sm" onclick="shopeeTab.toggleHist('+a.id+',\'an\')">Histórico ('+n+')</button></td></tr>'
         +'<tr data-anhist="'+a.id+'" style="display:none"><td colspan="7">'+this.histHtml(a)+'</td></tr>';
     }).join('');
@@ -11423,7 +11432,7 @@ const shopeeTab={
     const nAtv=this.anuncios.filter(a=>!a.pausado).length,nPaus=this.anuncios.length-nAtv;
     if(cnt) cnt.textContent=nAtv+' ativos'+(nPaus?' · '+nPaus+' pausados':'');
     if(bmsg) bmsg.textContent=flt?lista.length+' de '+all.length:'';
-    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
+    const cols='<div class="slc-ann-cols slc-ann-head" role="row"><span>SKU</span><span>Produto</span><span>Preço</span><span>Margem prev.</span><span>Métricas</span><span>Editar</span><span>Histórico</span></div>';
     const linhas=lista.map(a=>{
       const ativo=a.ativo!==false, ci=this._infoAnuncio(a),pv=(a.preco!=null&&a.preco!==''?this.pvDe(a):NaN),custo=this.custos[a.codigo];
       const m=this.margemDe(pv,!!a.campanha,custo,selectaIndex.shopeeFrete(a)),pct=m?m.pct:null;
@@ -11435,7 +11444,7 @@ const shopeeTab={
        +'<span class="slc-ann-cell slc-ann-code">'+this.esc(a.codigo)+'</span>'
        +'<span class="slc-ann-cell slc-ann-name" title="'+this.esc(a.titulo||'')+' · Item '+this.esc(a.shopee_item_id||'—')+'">'+this.esc(a.titulo||'—')+(status?'<small>'+status+'</small>':'')+'</span>'
        +'<span class="slc-ann-cell slc-ann-num slc-ann-price">'+(Number.isFinite(pv)?this.fmt(pv):'—')+'</span>'
-       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+cor+'" title="'+(m?'Calculada pelo motor Shopee com reposição PTAX':'Custo/PTAX ou tarifa não disponível: conferir')+'">'+(pct==null?'—':pct.toFixed(1)+'%')+'</span>'
+       +'<span class="slc-ann-cell slc-ann-num slc-ann-margem" style="color:'+cor+'" title="'+this.esc(m?this.margemOrigem(m):'Custo/PTAX, tarifa ou frete inválido: conferir')+'">'+(pct==null?'—':pct.toFixed(1)+'%')+'</span>'
        +'<span class="slc-ann-cell slc-ann-num" title="Sem integração de visitas Shopee; não confundir com vendas">— <span style="color:var(--emuted2);font-size:10px">vis.</span></span>'
        +'<span class="slc-ann-cell">'+(ativo?'<button class="slc-ann-btn" onclick="shopeeTab.ctlEditar('+a.id+')">Editar</button>':'<span class="faint">—</span>')+'</span>'
        +'<span class="slc-ann-cell"><button class="slc-ann-btn'+(naoLido?' active':'')+'" onclick="shopeeTab.toggleHist('+a.id+',\'ct\')">Histórico ('+n+')</button></span>'
@@ -11445,7 +11454,7 @@ const shopeeTab={
     }).join('');
     box.innerHTML=cols+(linhas||'<div class="ph">Nenhum anúncio encontrado.</div>');
     const audit=this._g('shp-ct-audit');
-    if(audit){ const visiveis=lista.filter(a=>a.ativo!==false); const bad=visiveis.filter(a=>!this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a))); audit.textContent=bad.length?'⚠ '+bad.length+' margem(ns) sem validação':'✓ '+visiveis.length+' margem(ns) recalculadas · PTAX'; audit.style.color=bad.length?'var(--eamber)':'var(--eemerald)'; }
+    if(audit){ const ms=lista.filter(a=>a.ativo!==false).map(a=>this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a))); const bad=ms.filter(m=>!m).length, prev=ms.filter(m=>m?.fretePrevisto).length; audit.textContent=(bad?bad+' margem(ns) indisponíveis · ':'')+(ms.length-bad)+' margens previstas · '+prev+' com frete R$ 0 provisionado'; audit.style.color=bad||prev?'var(--eamber)':'var(--emuted2)'; }
     if(this.ctlEditId!=null){ this.ctlSim(); const a=this.anuncios.find(x=>x.id===this.ctlEditId); if(a) this.echoProduto(a.codigo,'shp-ct-echo','prodCt'); }
   },
   // BUILD 2026-09-15-K: espelho do exportarControleMd do ML — lista da tela, margem do motor (margemDe), sem calculo paralelo
@@ -11455,10 +11464,10 @@ const shopeeTab={
     const F=v=>'R$ '+this.fmt(v); const cel=x=>String(x==null?'':x).replace(/\|/g,'\\|').replace(/\n/g,' ');
     const linhas=lista.map(a=>{ const pv=this.pvDe(a), custo=this.custos[a.codigo], m=this.margemDe(pv,!!a.campanha,custo,selectaIndex.shopeeFrete(a)), ci=this._infoAnuncio(a);
       return '| '+[cel(a.codigo),cel(a.shopee_item_id||'—'),cel(a.titulo),(a.pausado?'pausado':'ativo'),ci.txt,F(a.preco),(a.preco_promocao?F(a.preco_promocao):'—'),(a.campanha?'sim':'não'),
-        m?(m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% · '+F(m.lucro)+' · '+(m.libera?'LIBERADO':'NEGADO')):'—',
+        m?(m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% · '+F(m.lucro)+' · '+(m.libera?'LIBERADO':'NEGADO')+' · '+this.margemOrigem(m)):'—',
         (custo!=null?F(custo):'—'),m?(m.t.rotulo+' · '+m.t.pct+'% + '+F(m.t.fixa)+' = '+F(m.t.total)):'—',m?F(m.imposto):'—'].join(' | ')+' |'; }).join('\n');
     const md='# Controle de Anúncios — Shopee · Selecta\nExportado em: '+new Date().toLocaleString('pt-BR')+(flt?('\nFiltro: '+flt):'')+'\n\n'
-      +'- margem = motor do app (tarifa da faixa + reposição PTAX + imposto '+(this.FIXOS.IMPOSTO*100)+'%; colchão comercial desativado; promoção vigente governa; frete dif. = 0 [PREVISÃO, validar no financeiro]; piso '+this.FIXOS.PISO+'%)\n\n'
+      +'- margem = motor do app (tarifa da faixa + reposição PTAX + imposto '+(this.FIXOS.IMPOSTO*100)+'%; colchão comercial desativado; promoção vigente governa; frete diferencial informado ou R$ 0 provisionado na ausência de informação; margem prevista, não conciliada; piso '+this.FIXOS.PISO+'%)\n\n'
       +'| Código | Item ID | Título | Status | No ar · vendas | Preço | Promoção | Campanha | Margem (motor) | Reposição PTAX | Tarifa | Imposto |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n'+(linhas||'| (nenhum) | | | | | | | | | | | |')+'\n';
     const blob=new Blob([md],{type:'text/markdown;charset=utf-8'}); const url=URL.createObjectURL(blob); const el=document.createElement('a');
     el.href=url; el.download='controle_shopee_'+new Date().toISOString().slice(0,10)+'.md'; document.body.appendChild(el); el.click(); document.body.removeChild(el); URL.revokeObjectURL(url);
@@ -11467,7 +11476,7 @@ const shopeeTab={
   ctlEditHtml(a){
     // BUILD 2026-09-15-J: espelho do Editar do ML — L1 Preco/Campanha/Margem, L2 Promocao/Margem, Motivo, Salvar/Cancelar + detalhes do calculo
     const v=x=>String(x==null?'':x).replace(/"/g,'&quot;');
-    const cel=(d)=>'<div class="efield"><label>Margem Líquida</label><div class="mginline mute" '+d+'><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div>';
+    const cel=(d)=>'<div class="efield"><label>Margem prevista</label><div class="mginline mute" '+d+'><span class="mgi-pct">—</span><span class="mgi-luc">lucro <b>R$ —</b></span><span class="mgi-selo" hidden></span></div></div>';
     return '<span class="al-editflag">✏ Editando anúncio</span>'
       +'<div class="alm-row"><div class="efield"><label>Preço (R$)</label><input class="vinput mono" id="shp-ct-preco" inputmode="decimal" value="'+v(this.fmt(a.preco))+'"></div>'
       +'<div class="efield"><label>Campanha (+2,5%)</label><select class="vinput" id="shp-ct-camp"><option value="0"'+(a.campanha?'':' selected')+'>Não</option><option value="1"'+(a.campanha?' selected':'')+'>Sim</option></select></div>'
@@ -11496,7 +11505,7 @@ const shopeeTab={
     if(!m||!m.ok){ cell.classList.add('mute'); pctEl.textContent='—'; lucEl.innerHTML=(m&&m.reason)?'<span style="color:var(--eamber)">'+this.esc(m.reason)+'</span>':'lucro <b>R$ —</b>'; if(vigente&&m&&m.reason){ seloEl.hidden=false; seloEl.className='mgi-selo warn'; seloEl.textContent='⚠'; } else seloEl.hidden=true; return; }
     cell.classList.add(m.pct>=10?'v':(m.pct>0?'a':'r')); if(vigente) cell.classList.add('vigente');
     pctEl.textContent=m.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
-    lucEl.innerHTML='lucro <b>R$ '+this.fmt(m.lucro)+'</b>';
+    lucEl.innerHTML='lucro previsto <b>R$ '+this.fmt(m.lucro)+'</b>'; cell.title=this.margemOrigem(m);
     if(vigente){ seloEl.hidden=false; const lib=m.pct>=10; seloEl.className='mgi-selo '+(lib?'v':'r'); seloEl.textContent=lib?'✔ LIBERADO':'✖ NEGADO'; } else seloEl.hidden=true;
   },
   // GATE = espelho do renderSim do ML: >=10 grava · 5..10 so o dono via checkbox · <5 negado absoluto. Devolve o estado usado pelo ctlSalvar.
@@ -11504,14 +11513,15 @@ const shopeeTab={
     const g=i=>this._g(i); if(!g('shp-ct-preco')) return null;
     const a=this.anuncios.find(x=>x.id===this.ctlEditId); if(!a) return null;
     const p=this.num(g('shp-ct-preco').value), pr=this.num(g('shp-ct-promo').value), camp=g('shp-ct-camp').value==='1';
-    const custo=this.prodCt?this.prodCt.custo:this.custos[a.codigo];
+    const custo=this.prodCt?.codigo===a.codigo?this.prodCt.custo:this.custos[a.codigo];
     const promoRaw=(g('shp-ct-promo').value||'').trim(); let promoErr=null;
     if(promoRaw!==''&&!(pr>0)) promoErr='promoção inválida'; else if(pr>0&&p>0&&pr>=p) promoErr='promoção deve ser menor que o preço';
-    const wrap=m=>m?{ok:true,...m}:{ok:false,reason:(typeof custo==='number'&&custo>0)?'sem tabela de tarifas ou preço inválido':'custo USD/PTAX não encontrado no Catálogo'};
-    const rC=(p>0)?wrap(this.margemDe(p,camp,custo,selectaIndex.shopeeFrete(a))):{ok:false,reason:'preço inválido'};
+    const frete=selectaIndex.shopeeFrete({shopee_item_id:this._normItem(g('shp-ct-item')?.value||a.shopee_item_id)});
+    const wrap=(pv)=>{const m=this.margemDe(pv,camp,custo,frete);return m?{ok:true,...m}:{ok:false,reason:this.margemErro(pv,camp,custo,frete)};};
+    const rC=wrap(p);
     const promoAtiva=(promoRaw!=='');
     const semAlt=Math.abs(p-Number(a.preco))<=0.004&&camp===!!a.campanha&&((promoRaw==='')===(a.preco_promocao==null))&&(promoRaw===''||Math.abs(pr-Number(a.preco_promocao))<=0.004); // BUILD 2026-09-20-A: form igual ao gravado — sem decisao de preco o Salvar segue habilitado (correcao de Item ID)
-    const rP=promoErr?{ok:false,reason:promoErr}:(promoAtiva?wrap(this.margemDe(pr,camp,custo,selectaIndex.shopeeFrete(a))):null);
+    const rP=promoErr?{ok:false,reason:promoErr}:(promoAtiva?wrap(pr):null);
     this._ctlPaint('data-shpmgc',rC,!promoAtiva); this._ctlPaint('data-shpmgp',rP,promoAtiva);
     const efet=promoAtiva?rP:rC, pv=promoAtiva?pr:p;
     const fx=g('shp-ct-faixa'); if(fx){ const t=(pv>0)?this.tarifa(pv,camp):null; fx.textContent=t?(t.rotulo+' · '+t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(t.fixa)):'—'; }
@@ -11528,7 +11538,7 @@ const shopeeTab={
         +'<span class="nf-k">Reposição PTAX</span><span class="nf-v">R$ '+this.fmt(custo)+'</span>'
         +'<span class="k">tarifa ('+this.esc(efet.t.rotulo)+')</span><span class="vv">'+efet.t.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% + R$ '+this.fmt(efet.t.fixa)+' = R$ '+this.fmt(efet.t.total)+'</span>'
         +'<span class="k">imposto</span><span class="vv">'+(this.FIXOS.IMPOSTO*100)+'% · R$ '+this.fmt(efet.imposto)+'</span>'
-        +'<span class="k">frete dif. previsto</span><span class="vv">R$ 0,00 (cenário, não confirmado)</span>'
+        +'<span class="k">frete diferencial</span><span class="vv">R$ '+this.fmt(efet.freteDiferencial)+(efet.fretePrevisto?' (provisão, não confirmado)':' (informado, não conciliado)')+'</span>'
         +'</div>'; } else meta.innerHTML='<div class="meta-grid"><span class="k">'+this.esc((efet&&efet.reason)||'—')+'</span></div>'; }
     const btn=g('shp-ct-save'), msg=g('shp-ct-msg'), ovrLbl=g('shp-ct-ovrlbl'), ovrEl=g('shp-ct-ovr');
     if(!efet||!efet.ok){ if(msg){ msg.className='hintline err'; msg.textContent=(efet&&efet.reason)||'dado incompleto'; } if(btn){ if(semAlt) btn.removeAttribute('disabled'); else btn.setAttribute('disabled',''); } if(ovrLbl) ovrLbl.style.display='none'; return {ok:false,promoAtiva,pv,camp,p,pr:promoAtiva?pr:null}; } // BUILD 2026-09-20-A: semAlt mantem Salvar
@@ -11536,7 +11546,7 @@ const shopeeTab={
     if(ovrLbl) ovrLbl.style.display=(isOwner&&naFaixa)?'inline-flex':'none';
     if(ovrEl&&!(isOwner&&naFaixa)&&ovrEl.checked) ovrEl.checked=false;
     const override=!!(isOwner&&naFaixa&&ovrEl&&ovrEl.checked), liberado=pct>=10||override;
-    if(msg){ if(pct>=10){ msg.className='hintline'; msg.textContent=''; }
+    if(msg){ if(pct>=10){ msg.className='hintline'; msg.style.color=efet.fretePrevisto?'var(--eamber)':''; msg.textContent=this.margemOrigem(efet)+' · não é lucro conciliado.'; }
       else if(override){ msg.className='hintline'; msg.style.color='var(--eamber)'; msg.textContent='⚠ liberação abaixo do piso ativa — margem '+pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%. Será registrada como ABAIXO DO PISO.'; }
       else { msg.className='hintline err'; msg.style.color=''; msg.textContent='NEGADO — margem vigente ('+(promoAtiva?'promoção':'preço cheio')+') abaixo do piso de 10%.'; } }
     if(btn){ if(liberado||semAlt) btn.removeAttribute('disabled'); else btn.setAttribute('disabled',''); } // BUILD 2026-09-20-A
@@ -11549,7 +11559,7 @@ const shopeeTab={
     const p=this.num(g('shp-ct-preco').value), pr=this.num(g('shp-ct-promo').value), camp=g('shp-ct-camp').value==='1';
     let motivo=(g('shp-ct-motivo').value||'').trim(); // BUILD 2026-09-15-J: let (prefixo ABAIXO DO PISO)
     if(!(p>0)){ msg.className='hintline err'; msg.textContent='Preço inválido.'; return; }
-    if(pr>0&&pr>=p){ msg.className='hintline err'; msg.textContent='Promoção deve ser menor que o preço cheio.'; return; }
+    if((g('shp-ct-promo').value||'').trim()!==''&&(!(pr>0)||pr>=p)){ msg.className='hintline err'; msg.textContent='Promoção inválida: informe valor positivo menor que o preço cheio.'; return; }
     const mudouPreco=Math.abs(p-Number(a.preco))>0.004;
     const promoAnt=a.preco_promocao?Number(a.preco_promocao):null, promoNova=(pr>0)?pr:null;
     const mudouPromo=(promoAnt==null)!==(promoNova==null)||(promoAnt!=null&&promoNova!=null&&Math.abs(promoNova-promoAnt)>0.004);
@@ -11566,7 +11576,8 @@ const shopeeTab={
       if(!st||!st.ok){ msg.className='hintline err'; msg.textContent=(st&&st.pct!=null)?('NEGADO — margem '+st.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% abaixo do piso de 10%.'):'dado incompleto — gravação bloqueada'; return; }
       m=st.m; if(st.override) motivo='ABAIXO DO PISO ('+st.pct.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%) — '+motivo;
     }
-    const mReg=m||this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete(a)); // BUILD 2026-09-20-A: margem registrada (vigente quando só Item ID — padrão do Encerrar)
+    const mReg=m||this.margemDe(this.pvDe(a),!!a.campanha,this.custos[a.codigo],selectaIndex.shopeeFrete({shopee_item_id:itemNovo}));
+    if(mReg) motivo+=' · '+this.margemOrigem(mReg)+' (não conciliada)'; // BUILD 2026-09-20-A: margem registrada (vigente quando só Item ID — padrão do Encerrar)
     try{
       const up={preco:p,preco_promocao:promoNova,campanha:camp};
       if(mudouItem) up.shopee_item_id=itemNovo; // BUILD 2026-09-20-A
@@ -11867,7 +11878,8 @@ const shopeeTab={
         if(!p||p.custo==null){ l.custo_unitario=null; l.custo_total=null; if(l.status!=='cancelado') semCat.add(l.produto_codigo||'(sem SKU) '+String(l.produto||'').slice(0,40)); } });
       // banco atual (fresco) para o diff
       const vr=await selectaPaginar('ecom_shopee_vendas','*'); if(vr.error) throw vr.error; const atuais=vr.data||[];
-      const porChave={}; atuais.forEach(v=>{ if(v.chave_import) porChave[v.chave_import]=v; });
+      const porChave=Object.create(null); atuais.forEach(v=>{ if(v.chave_import) porChave[v.chave_import]=v; });
+      const chaves=new Set(); for(const l of m.linhas){ if(chaves.has(l.chave_import)) throw Error('Arquivo contém chave de item repetida: '+l.pedido_id+' — confira as linhas antes de importar.'); chaves.add(l.chave_import); }
       const novos=[], upd=[]; let iguais=0;
       m.linhas.forEach(l=>{ let e=porChave[l.chave_import];
         if(!e) e=atuais.find(v=>!v.chave_import&&v.pedido_id===l.pedido_id&&v.produto_codigo===l.produto_codigo&&!upd.some(u=>u.id===v.id)); // vincula lancamento manual antigo
@@ -11903,9 +11915,10 @@ const shopeeTab={
     const st=this._stAvanca(e.status,l.status); if(st!==e.status) up.status=st;
     ['status_shopee','prazo_envio','codigo_rastreio','motivo_cancelamento','devolucao_status'].forEach(k=>set(k,l[k]));
     if(l.data_embarque&&!(e.data_embarque&&new Date(e.data_embarque).getTime()===new Date(l.data_embarque).getTime())) up.data_embarque=l.data_embarque;
-    if(e.origem==='import_central'){ ['quantidade','preco_unitario','receita_bruta','comissao_valor','tarifa_liquida','frete_diferenca'].forEach(k=>set(k,l[k])); }
+    if(e.origem==='import_central'){ ['quantidade','preco_unitario','receita_bruta','comissao_valor','tarifa_liquida','frete_diferenca'].forEach(k=>set(k,l[k]));
+      if(Object.prototype.hasOwnProperty.call(up,'quantidade')&&e.custo_unitario!=null&&Number.isFinite(Number(e.custo_unitario))) up.custo_total=this._r2(Number(e.custo_unitario)*up.quantidade); }
     else { ['comissao_valor','tarifa_liquida'].forEach(k=>{ if(e[k]==null&&l[k]!=null) up[k]=l[k]; }); }
-    // USD-02: custo historico imutavel, mesmo quando anteriormente estava nulo.
+    // USD-02: custo unitário histórico imutável; custo total acompanha quantidade, sem reprecificar.
     if(!e.uf&&l.uf) up.uf=l.uf;
     if(l.liberado_carteira&&!e.liberado_carteira){ up.liberado_carteira=true; if(!e.data_liberacao&&l.data_liberacao) up.data_liberacao=l.data_liberacao; }
     return up; },
@@ -11927,7 +11940,7 @@ const shopeeTab={
   renderImpInfo(){ const m=this._g('shp-imp-msg'); if(!m||this._imp||m.className.indexOf('err')>=0||m.className.indexOf('ok')>=0) return;
     const ts=this.vendas.map(v=>v.importado_em).filter(Boolean).sort().pop();
     if(!ts){ m.className='hintline'; m.textContent='nenhuma importação ainda'; return; }
-    const d=new Date(ts); m.className='hintline'; m.textContent='última importação '+d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); },
+    const d=new Date(ts); m.className='hintline'; m.textContent='última importação '+d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); },
 
   // ---------- A ENVIAR (fila sem mês, por dia de envio · BUILD 2026-10-26-A) ----------
   _diaLabel(k){ if(!k) return 'sem prazo de envio'; const d=new Date(k+'T12:00:00'); return ['dom','seg','ter','qua','qui','sex','sáb'][d.getDay()]+' '+k.slice(8,10)+'/'+k.slice(5,7); },
@@ -12023,11 +12036,12 @@ const shopeeTab={
     g('shp-al-cod').addEventListener('input',e=>this.echoDebounced(e.target.value,'shp-al-echo','prodAl',()=>this.sim())); // BUILD 2026-09-15-J: busca enquanto digita (padrao ML)
     ['shp-al-preco','shp-al-promo'].forEach(i=>g(i).addEventListener('input',()=>this.sim()));
     g('shp-al-camp').addEventListener('change',()=>this.sim());
+    g('shp-al-item').addEventListener('input',()=>this.sim());
     g('shp-al-save').addEventListener('click',()=>this.salvarAnuncio());
     g('shp-al-cancel').addEventListener('click',()=>this.limparAnuncio());
     // SELECTA-UNI01: refresh passou para botão único shp-ct-refresh.
     // Submenus de Análise/Controle fundidos; um único painel Alvo.
-    g('shp-ct-refresh').addEventListener('click',()=>this.reloadAnuncios());
+    g('shp-ct-refresh').addEventListener('click',()=>this.onEnter());
     const cb=g('shp-ct-busca'); if(cb) cb.addEventListener('input',()=>{ this.ctlFiltro=cb.value; this.renderControle(); }); // BUILD 2026-09-15-K
     const cc=g('shp-ct-busca-clear'); if(cc) cc.addEventListener('click',()=>{ this.ctlFiltro=''; if(cb) cb.value=''; this.renderControle(); });
     const ce=g('shp-ct-export'); if(ce) ce.addEventListener('click',()=>this.exportarControleMd());
@@ -12048,7 +12062,7 @@ const shopeeTab={
       this._g('shp-rl-hist').style.display=(t==='historico')?'':'none';
       if(t==='historico') this.renderHist(); }); // BUILD 2026-09-15-D
     const hb=this._g('shp-hs-busca'); if(hb) hb.addEventListener('input',()=>this.renderHist()); // BUILD 2026-09-15-D
-    document.addEventListener('input',e=>{ if(e.target&&/^shp-ct-(preco|promo)$/.test(e.target.id)) this.ctlSim(); });
+    document.addEventListener('input',e=>{ if(e.target&&/^shp-ct-(preco|promo|item)$/.test(e.target.id)) this.ctlSim(); });
     document.addEventListener('change',e=>{ if(e.target&&(e.target.id==='shp-ct-camp'||e.target.id==='shp-ct-ovr')) this.ctlSim(); }); // BUILD 2026-09-15-J: checkbox do piso
   },
   shiftMes(m,delta){ const [y,mm]=m.split('-').map(Number); const d=new Date(y,mm-1+delta,1);
