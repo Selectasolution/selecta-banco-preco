@@ -183,6 +183,7 @@
 <!-- SELECTA FIS03 | provisao comercial 7,50% | 2026-11-14 | somente PRECIFICACAO futura | SEM alteracao fiscal historica ou Supabase -->
 <html lang="pt-BR">
 <head>
+<!-- BUILD 2026-12-29-GP01 | Gestão de Promoções · sem novas chamadas ML/MP -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
@@ -2556,6 +2557,7 @@
     <div class="ecom-subnav">
       <button class="ecom-subtab alvo active" data-sub="alvo">🎯 Alvo</button>
       <button class="ecom-subtab" data-sub="vendas">Vendas</button>
+      <button class="ecom-subtab" data-sub="promocoes">Gestão de Promoções</button>
       <button class="ecom-subtab" data-sub="rastreios">Rastreios</button><!-- BUILD 2026-10-12-A -->
       <button class="ecom-subtab" data-sub="relatorios">Relatórios</button>
     </div>
@@ -2573,6 +2575,27 @@
     </div>
 
 
+
+    <!-- GP-01 | Gestão de Promoções: local, sem consulta adicional ML/MP -->
+    <div id="ecom-sub-promocoes" class="ecom-subpanel" style="display:none">
+      <div class="slc-page-heading">Gestão de Promoções</div>
+      <div class="ecard" style="margin-bottom:12px">
+        <h3>Rentabilidade · propostas ML</h3>
+        <p style="color:var(--emuted);font-size:12px">Somente dados já carregados pelo APP. Nenhuma chamada nova ao ML/MP, nenhuma alteração de preço e nenhuma adesão automática. Se a base estiver vencida, aguarde a sincronização habitual e reabra o Alvo, sem forçar atualização ML.</p>
+        <p style="font-size:12px"><b>Margem:</b> abaixo de 8% bloqueada (prejuízo operacional segundo a política); 8% a 10% cautela; acima de 10% viável; acima de 20% prioridade. Margem negativa = prejuízo contábil da simulação. Imposto 7,5% sobre venda; antecipação 5% sobre líquido ML previsto.</p>
+        <div class="vrow" style="flex-wrap:wrap;align-items:end">
+          <div class="efield"><label>Limite para solicitar propostas</label><select id="gp-piso" class="vinput"><option value="10">Viável (&gt;10%, alvo 10,01%)</option><option value="8">Cautela (≥8%, decisão manual)</option></select></div>
+          <div class="efield"><label>Filtrar SKU, MLB ou produto</label><input class="vinput" id="gp-search" placeholder="Ex.: RTR-0018"></div>
+          <button class="vbtn" id="gp-recalc" type="button">Recalcular dados já carregados</button>
+        </div>
+        <p id="gp-status" role="status" style="color:var(--emuted);font-size:12px"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="vbtn sm" id="gp-all" type="button">Selecionar elegíveis</button><button class="vbtn sm" id="gp-none" type="button">Limpar seleção</button></div>
+        <div style="overflow:auto"><table class="fin-c-table" style="width:100%;min-width:850px"><thead><tr><th>Sel.</th><th>Produto / anúncio</th><th>Preço</th><th>Custo reposição</th><th>Lucro atual</th><th>Margem</th><th>Classificação / bloqueio</th><th>Limite R$</th></tr></thead><tbody id="gp-rows"></tbody></table></div>
+        <p style="font-size:11px;color:var(--emuted)">Limite conservador, sem subsídio presumido, sujeito a frete/tarifa por faixa. Custo revisado em até 10 dias, PTAX vigente e leitura ML válida. Limites calculados em centavos pelo motor existente, limitados a R$ 1.000 por unidade nesta versão.</p>
+      </div>
+      <div class="ecard" style="margin-bottom:12px"><h3>01 · Solicitar propostas</h3><p style="font-size:12px">Baixe uma planilha nova do ML e selecione aqui. O APP preserva as abas, cabeçalhos e estrutura; preenche somente ITEM_ID e SELLER_AMOUNT. O envio ao ML é manual.</p><div class="vrow" style="align-items:center;flex-wrap:wrap"><input id="gp-template" type="file" accept=".xlsx" class="vinput"><button type="button" id="gp-export" class="vbtn" disabled>Exportar planilha ML</button></div><p id="gp-msg" role="status"></p></div>
+      <div class="ecard"><h3>02 · Auditar proposta individual</h3><p style="font-size:12px;color:var(--emuted)">Informe preço final e valor “Você recebe” do ML após tarifas/frete/subsídio e antes de impostos/antecipação. O APP simula usando o mesmo motor. A importação em massa e a exportação de adesão dependem da segunda planilha oficial.</p><div class="vrow" style="flex-wrap:wrap"><div class="efield"><label>Anúncio</label><select class="vinput" id="gp-item"></select></div><div class="efield"><label>Preço final (R$)</label><input id="gp-final" class="vinput" type="number" min="0.01" step="0.01"></div><div class="efield"><label>Você recebe (R$)</label><input id="gp-net" class="vinput" type="number" min="0" step="0.01"></div><button id="gp-audit" class="vbtn" type="button">Auditar proposta</button></div><p id="gp-result" role="status"></p></div>
+    </div>
 
     <!-- ===== SUBPASTA: VENDAS ===== -->
     <div id="ecom-sub-vendas" class="ecom-subpanel" style="display:none">
@@ -3569,6 +3592,7 @@ async function logout() {
   if(typeof selectaIntegracaoUI!=='undefined')selectaIntegracaoUI.clear();
   if(typeof ecomFinanceiro!=='undefined'){ecomFinanceiro._comprasSeq=(ecomFinanceiro._comprasSeq||0)+1;ecomFinanceiro._comprasDados=null;ecomFinanceiro._comprasUid=null;ecomFinanceiro._comprasModo='fila';document.getElementById('fn-dia-busca').value='';document.getElementById('fn-dia-mes').value='';}
   if(typeof selectaIndex!=='undefined')selectaIndex.clear();
+  if(typeof selectaGP!=='undefined')selectaGP.clear();
   if(typeof finMacro!=='undefined') finMacro.limpar();
   await sb.auth.signOut();
   state.user = null;
@@ -9277,6 +9301,7 @@ $$('.ecom-subtab').forEach(b=>b.addEventListener('click',()=>{
   if(sub==='rastreios'){ ecomVendas.loaded=true; ecomVendas.load(); } // BUILD 2026-10-12-A: Lancadas mora em Rastreios
   if(sub==='relatorios'){ ecomRelatorios.load(); mlCanalTermo.render(); } // BUILD 2026-09-15-E // BUILD 2026-08-21-D: Painel = so resumo do mes; operacao diaria mora em Vendas
   if(sub==='alvo'){ ecomAlvo.load(); }
+  if(sub==='promocoes'){ selectaGP.recalc(); }
 }));
 (function(){ const v=document.getElementById('rd-varrer'); if(v) v.addEventListener('click',()=>ecomRadar.descobrir());
   const ti=document.getElementById('rd-termo'); if(ti) ti.addEventListener('keydown',e=>{ if(e.key==='Enter') ecomRadar.descobrir(); });
@@ -12816,6 +12841,115 @@ const selectaIndex={
   async fiscal(m,root){const el=document.getElementById(root);if(!el)return;const seq=(el._req||0)+1;el._req=seq;el.textContent='Consultando controle fiscal…';try{const p=await this.painel(m);if(el._req!==seq)return;const f=p.fiscal;if(!f){el.textContent='Sem competência registrada; não presumir zero.';return;}const rows=[['Receita comercial (não tributável homologada)',this.money(f.receita_comercial_mes)],['RBT12 comercial de referência',this.money(f.rbt12_marketplaces_referencia)],['Meses ausentes',f.meses_ausentes],['DAS simulado 2026',this.money(f.das_cenario_2026)],['DAS oficialmente apurado',this.money(f.imposto_apurado_validado)],['DAS oficialmente pago',this.money(f.imposto_pago_validado)],['NF-e pendentes de vínculo',f.vendas_sem_nfe_candidata],['Evidências registradas',f.evidencias]];el.innerHTML='<div style="grid-column:1/-1;width:100%"><table class="fis-t"><tbody>'+rows.map(([k,v])=>`<tr><td>${this.esc(k)}</td><td class="n">${this.esc(v)}</td></tr>`).join('')+'</tbody></table><p>Não homologado · '+this.esc(f.regime_exigido)+'</p><ul>'+ (f.alertas||[]).map(x=>'<li>'+this.esc(x)+'</li>').join('')+'</ul></div>';}catch(e){if(el._req===seq)el.textContent='Controle fiscal indisponível: '+(e.message||e);}}
 };
 window.selectaIndex=selectaIndex;
+const selectaGP=(()=>{
+  'use strict';
+  const g=id=>document.getElementById('gp-'+id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), money=n=>Number.isFinite(n)?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—', pct=n=>Number.isFinite(n)?(n*100).toFixed(2).replace('.',',')+'%':'—';
+  let rows=[], uid=null, chosen=new Set(), busy=false;
+  const classify=m=>!Number.isFinite(m)?'Pendente':m<.08?'Bloqueada':m<=.10?'Cautela':m<=.20?'Viável':'Prioridade';
+  const color=s=>s==='Bloqueada'||s==='Pendente'?'var(--ered)':s==='Cautela'?'var(--eamber)':'var(--eemerald)';
+  const norm=s=>ecomAlvo._normMlb(s), num=selectaPrec.num.bind(selectaPrec);
+  const target=()=>g('piso').value==='8'?0.08:0.1001;
+  function estimate(row,p){
+    const r=ecomAlvo._simMargem(row.prod,p,row.tipo,'verde',0,row.an);
+    if(!r?.ok)return null;
+    const af=row.af>0?selectaPrec.afiliado(p,r.margem,row.af):null;
+    if(row.af>0&&!af)return null;
+    const lucro=af?af.lucro:r.margem;
+    return {lucro,margem:lucro/p,r};
+  }
+  // Conservador: percorre cada centavo de desconto até a primeira quebra de margem ou de custo.
+  // Não presume subsídio do ML, não usa busca binária sobre faixas de frete descontínuas.
+  function limit(row,floor){
+    if(row.block||!row.base||row.base.margem<floor)return 0;
+    // Reserva o lucro excedente sobre o preço de referência. Checa cada centavo até esse limite.
+    const upper=Math.min(Math.floor((row.base.lucro-row.price*floor)*100+1e-7),Math.round(row.price*100)-1,100000);
+    let last=0;
+    for(let c=1;c<=upper;c++){
+      const p=selectaPrec.r2(row.price-c/100), x=estimate(row,p);
+      if(!x||x.margem<floor)break;
+      last=c;
+    }
+    return last/100;
+  }
+  function makeRows(){
+    const products=new Map((ecom.itens||[]).map(p=>[String(p.codigo).toUpperCase(),p]));
+    const seen=new Set(), dup=new Set();
+    for(const an of ecomAlvo.anuncios||[]){const id=norm(an.anuncio_mlb);if(seen.has(id))dup.add(id);seen.add(id);}
+    return (ecomAlvo.anuncios||[]).filter(a=>a.ativo!==false&&!a.pausado).map(an=>{
+      const id=norm(an.anuncio_mlb), prod=products.get(String(an.produto_codigo||'').toUpperCase()), price=num(an.preco), tipo=an.tipo_anuncio, vc=selectaIndex.condition('mercado_livre',an.anuncio_mlb), sync=ecomAlvo.syncPrecos?.[id], dv=ecomAlvo.divergencia(an);
+      const row={id,an,prod,price,tipo,af:0,cost:prod?selectaUSD.custo(prod):null,block:'',base:null,max:0};
+      if(vc?.afiliado_status==='confirmado'&&num(vc.afiliado_pct)>0&&num(vc.afiliado_pct)<=100)row.af=Number(vc.afiliado_pct);
+      else if(vc?.afiliado_status!=='inativo')row.block='Afiliados sem condição confirmada';
+      if(!/^\d{5,15}$/.test(id)||dup.has(id))row.block='MLB inválido ou duplicado';
+      else if(!prod||!(row.cost>0)||ecom.revisaoVencida(prod))row.block='Custo USD/PTAX sem revisão vigente';
+      else if(!(price>0)||!['classico','premium'].includes(tipo))row.block='Preço ou tipo inválido';
+      else if(an.preco_promocao!=null)row.block='Promoção já registrada; validar sobreposição';
+      else if(!ecomAlvo._syncRecente()||dv.estado!=='ok'||!sync||num(sync.efetivo)!==price||num(sync.app_vigente)!==price)row.block='Preço/status sem confirmação recente no cache ML × APP';
+      else if(!an.custos_ml_em||!Number.isFinite(Date.parse(an.custos_ml_em))||Date.now()-Date.parse(an.custos_ml_em)>7*86400000||Date.parse(an.custos_ml_em)>Date.now())row.block='Custos ML sem leitura recente (7 dias)';
+      else if(!vc||vc.desatualizado||vc.qualidade==='incompleta')row.block='Condição comercial sem validação vigente';
+      if(prod&&price>0&&['classico','premium'].includes(tipo)&&row.cost>0)row.base=estimate(row,price);
+      if(!row.base)row.block=row.block||'Motor financeiro sem cálculo válido';
+      if(row.base&&row.base.r.comOrig!=='ml')row.block=row.block||'Comissão não aferida';
+      row.max=limit(row,target());return row;
+    }).sort((a,b)=>b.max-a.max||a.id.localeCompare(b.id));
+  }
+  function recalc(){
+    if(!state.user?.id){clear();return;}
+    if(uid!==state.user.id){clear();uid=state.user.id;}
+    rows=makeRows(); chosen=new Set([...chosen].filter(id=>rows.some(r=>r.id===id&&r.max>0&&!r.block))); render();
+  }
+  function render(){
+    const needle=g('search').value.trim().toLowerCase(), filtered=rows.filter(r=>[r.id,r.an.titulo,r.an.produto_codigo].some(x=>String(x||'').toLowerCase().includes(needle)));
+    g('status').textContent=`${rows.length} anúncios ativos cadastrados · ${rows.filter(r=>r.max>0&&!r.block).length} elegíveis · ${chosen.size} selecionados. Último sync carregado: ${ecomAlvo.syncQuando||'indisponível'} · ${selectaUSD.rotulo()}.`;
+    g('rows').innerHTML=filtered.map(r=>{const s=r.block?'Pendente':classify(r.base?.margem);return `<tr><td><input type="checkbox" data-gp-id="${esc(r.id)}" ${chosen.has(r.id)?'checked':''} ${r.max>0&&!r.block?'':'disabled'} aria-label="Selecionar anúncio ${esc(r.id)}"></td><td><b>${esc(r.an.titulo||r.an.produto_codigo)}</b><br><small>${esc(r.an.produto_codigo)} · MLB${esc(r.id)}</small></td><td>${money(r.price)}</td><td>${money(r.cost)}</td><td>${money(r.base?.lucro)}</td><td>${pct(r.base?.margem)}</td><td style="color:${color(s)}">${esc(s)}${r.block?'<br><small>'+esc(r.block)+'</small>':''}</td><td>${r.block?'—':money(r.max)}</td></tr>`;}).join('')||'<tr><td colspan="8">Sem dados. Aguarde a carga normal do Alvo e clique em Recalcular dados já carregados.</td></tr>';
+    const old=g('item').value;g('item').innerHTML='<option value="">Selecione anúncio</option>'+rows.map(r=>`<option value="${esc(r.id)}">${esc(r.an.produto_codigo)} · ${esc(r.an.titulo||r.id)}</option>`).join('');g('item').value=old;
+    g('export').disabled=busy||!chosen.size||!g('template').files.length;
+  }
+  function clear(){uid=null;rows=[];chosen.clear();for(const id of ['rows','status','result','msg'])if(g(id))g(id).textContent='';for(const id of ['template','final','net','item','search'])if(g(id))g(id).value='';if(g('export'))g('export').disabled=true;}
+  const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  function parse(s){const d=new DOMParser().parseFromString(s,'application/xml');if(d.getElementsByTagName('parsererror').length)throw Error('XML inválido');return d;}
+  const all=(d,n)=>Array.from(d.getElementsByTagNameNS(NS,n));
+  async function exportFile(){
+    if(busy)return;recalc();const selected=rows.filter(r=>chosen.has(r.id)&&r.max>0&&!r.block), file=g('template').files[0], session=uid;
+    if(!selected.length||!file)return;
+    if(target()===.08&&!confirm('Faixa de cautela: aceita solicitar propostas com margem projetada entre 8% e 10%? Isto não ativa promoções.'))return;
+    busy=true;render();g('msg').textContent='Gerando planilha no navegador…';
+    try{
+      if(!window.JSZip||!(/\.xlsx$/i.test(file.name)))throw Error('Selecione a planilha oficial .xlsx');
+      const zip=await JSZip.loadAsync(file), read=async p=>{const f=zip.file(p);if(!f)throw Error('Estrutura oficial não reconhecida: '+p);return parse(await f.async('string'));};
+      const wb=await read('xl/workbook.xml'), rel=await read('xl/_rels/workbook.xml.rels'), ss=await read('xl/sharedStrings.xml');
+      const strings=all(ss,'si').map(si=>all(si,'t').map(x=>x.textContent).join(''));
+      const sheet=all(wb,'sheet').find(s=>s.getAttribute('name').startsWith('Promoções com base'));
+      if(!sheet)throw Error('Aba oficial não encontrada');
+      const rid=sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'), rr=Array.from(rel.documentElement.children).find(x=>x.getAttribute('Id')===rid), path=rr?.getAttribute('Target');
+      if(!path||!/^\/?(?:xl\/)?worksheets\/sheet\d+\.xml$/.test(path))throw Error('Caminho da aba inválido');
+      const sp=path.startsWith('/')?path.slice(1):path.startsWith('xl/')?path:'xl/'+path, doc=await read(sp), cells=all(doc,'c'), by=new Map(cells.map(c=>[c.getAttribute('r'),c]));
+      const text=c=>{if(!c)return '';const v=all(c,'v')[0]?.textContent||'';return c.getAttribute('t')==='s'?strings[Number(v)]:(c.getAttribute('t')==='inlineStr'?all(c,'t').map(t=>t.textContent).join(''):v);};
+      if(text(by.get('A1'))!=='ITEM_ID'||text(by.get('B1'))!=='SELLER_AMOUNT')throw Error('Cabeçalhos oficiais não correspondem');
+      const slots=all(doc,'row').filter(r=>Number(r.getAttribute('r'))>=5&&by.has('A'+r.getAttribute('r'))&&by.has('B'+r.getAttribute('r')));
+      if(slots.some(r=>['A','B'].some(k=>{const c=by.get(k+r.getAttribute('r'));return !!text(c)||all(c,'f').length>0;})))throw Error('Use uma planilha oficial nova, sem valores preenchidos');
+      if(selected.length>slots.length)throw Error('A planilha recebida tem apenas '+slots.length+' linhas disponíveis; divida o lote.');
+      function put(c,v,txt){while(c.firstChild)c.removeChild(c.firstChild);if(txt){c.setAttribute('t','inlineStr');const i=doc.createElementNS(NS,'is'),t=doc.createElementNS(NS,'t');t.textContent=v;i.appendChild(t);c.appendChild(i);}else{c.setAttribute('t','n');const t=doc.createElementNS(NS,'v');t.textContent=v;c.appendChild(t);}}
+      selected.forEach((r,i)=>{const n=slots[i].getAttribute('r');put(by.get('A'+n),'MLB'+r.id,true);put(by.get('B'+n),r.max.toFixed(2),false);});
+      zip.file(sp,new XMLSerializer().serializeToString(doc));const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      if(state.user?.id!==session||uid!==session)throw Error('Sessão alterada');
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='SELECTA_Recomendacoes_'+new Date().toISOString().slice(0,10)+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      g('msg').textContent=selected.length+' anúncios exportados. Envie o arquivo ao ML apenas para receber propostas.';
+    }catch(e){g('msg').textContent='Exportação bloqueada: '+e.message;}finally{busy=false;render();}
+  }
+  function audit(){
+    recalc();const row=rows.find(r=>r.id===g('item').value), p=num(g('final').value), net=num(g('net').value), out=g('result');
+    if(!row||row.block||!(p>0)||p>row.price||net==null||net<0||net>p){out.textContent='Dados incompletos/inválidos ou anúncio bloqueado. Informe preço final e “Você recebe” da proposta.';return;}
+    const r=selectaPrec.ml({preco:p,custo:row.cost,comissao:selectaPrec.r2(p-net),fixa:0,frete:0,estorno:0,outros:selectaPrec.pct(p,ecom._n('ecom-outros'))});
+    if(!r){out.textContent='Motor financeiro recusou os valores.';return;}
+    const af=row.af>0?selectaPrec.afiliado(p,r.lucro,row.af):null, lucro=af?af.lucro:r.lucro, m=lucro/p, status=classify(m);
+    out.innerHTML=`<b style="color:${color(status)}">${status} · ${pct(m)}</b> · Lucro estimado ${money(lucro)} · Imposto ${money(r.imposto)} · Antecipação ${money(r.antecipacao)}. ${m<.08?'Não participar.':m<=.10?'Exige decisão manual.':'Financeiramente viável nesta simulação; confira as condições da campanha.'}`;
+  }
+  function wire(){g('recalc').onclick=recalc;g('piso').onchange=()=>{chosen.clear();recalc();};g('search').oninput=render;g('all').onclick=()=>{chosen=new Set(rows.filter(r=>r.max>0&&!r.block).map(r=>r.id));render();};g('none').onclick=()=>{chosen.clear();render();};g('rows').onchange=e=>{const id=e.target.dataset.gpId;if(!id)return;e.target.checked?chosen.add(id):chosen.delete(id);render();};g('template').onchange=render;g('export').onclick=exportFile;g('audit').onclick=audit;}
+  return {recalc,clear,wire,classify};
+})();
+selectaGP.wire();
+
 // Ações de relatório somente leitura. Não reaproveitar resultados de 4%/6% como DRE.
 const idxFinRender=finMacro._render.bind(finMacro);
 finMacro._render=function(p,m){idxFinRender(p,m);const a=this._g('fm-auditoria');if(a){a.insertAdjacentHTML('beforeend','<div id="sel-index-aud" class="fin-c-panel" style="margin-top:14px"></div>');selectaIndex.audit(m);}const f=this._g('fm-fiscal');if(f){f.insertAdjacentHTML('beforeend','<div id="sel-index-fiscal" class="fin-c-panel"></div>');selectaIndex.fiscal(m,'sel-index-fiscal');}};
