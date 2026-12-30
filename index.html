@@ -1,3 +1,4 @@
+<!-- BUILD 2026-12-30-CORR-FIN-INDEX-RAIOX-01 | Financeiro: Raio X ML como primeira sub-aba. Reutiliza SELECTA-FIN-V2; sem novas consultas externas, sem alterar motores, histórico, index GP01 ou rotinas. -->
 <!-- BUILD 2026-12-28-CORR-SHOPEE-INDEX-01 | Shopee: margem prevista com frete ausente provisionado; validação de cadastro e edição, rótulos e atualização de importação. Preserva Financeiro V2 e ML. -->
 <!-- BUILD 2026-12-28-VENDAS-UX01 | Indicadores Vendas ocultos; calendário operacional com busca por dia e mês; PDF compras pendentes por envio e PDF vendas por data comercial. Sem alteração de SQL, Edge, crons ou fórmulas. -->
 <!-- BUILD 2026-12-13-CORR-ML-ALERTA-01 | Conferencia comercial usa exclusivamente a ultima varredura sync valida; captura de concorrencia nao gera divergencia de preco. Sem avisos de normalidade. Sem alterar precos, margens ou rotinas. -->
@@ -2945,7 +2946,7 @@
   <div id="fin-sub-termo" class="fin-c-shell">
     <header class="fin-c-head"><div><h2>Financeiro</h2><p>SELECTA Solution · Gestão empresarial</p></div><div class="fin-c-period"><div class="vd-messel"><button id="fm-prev" type="button" aria-label="Mês anterior">‹</button><span class="vd-mes" id="fm-mes">—</span><button id="fm-next" type="button" aria-label="Próximo mês">›</button></div><button id="fm-refresh" type="button" class="fin-c-btn">Atualizar</button></div></header>
     <nav class="fin-c-nav" aria-label="Financeiro">
-      <button type="button" data-fin-pane="bal" class="active" aria-pressed="true">Balancete</button><button type="button" data-fin-pane="desp" aria-pressed="false">Despesas</button><button type="button" data-fin-pane="fis" aria-pressed="false">Fiscal</button><button type="button" data-fin-pane="aud" aria-pressed="false">Auditoria</button>
+      <button type="button" data-fin-pane="rx" class="active" aria-pressed="true">Raio X · ML</button><button type="button" data-fin-pane="bal" aria-pressed="false">Balancete</button><button type="button" data-fin-pane="desp" aria-pressed="false">Despesas</button><button type="button" data-fin-pane="fis" aria-pressed="false">Fiscal</button><button type="button" data-fin-pane="aud" aria-pressed="false">Auditoria</button>
     </nav>
     <div id="fm-global-status" role="status" aria-live="polite"></div>
 <style id="fin-desp-v1-css">
@@ -3068,8 +3069,20 @@
 #tab-financeiro #fm-global-status{color:#fbbf24;margin:10px 0;overflow-wrap:anywhere}
 @media(max-width:650px){#tab-financeiro .fin-c-panel{padding:12px}#tab-financeiro .fin-c-table{font-size:12px}#tab-financeiro .fin-c-table td,#tab-financeiro .fin-c-table th{padding:8px 4px}#tab-financeiro .fin-c-result .fin-c-value{font-size:21px}#tab-financeiro .fin-c-nav button{padding:9px 11px}}
 </style>
+<style id="fin-raiox-css">
+#tab-financeiro .rx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 17px}
+#tab-financeiro .rx-card{padding:12px;background:#162338;border:1px solid #33445b;border-radius:8px;min-width:0}
+#tab-financeiro .rx-label{font-size:11px;color:#a6b4c8;line-height:1.4}
+#tab-financeiro .rx-value{font-size:clamp(16px,2.2vw,23px);font-weight:750;letter-spacing:-.035em;color:#e5edf7;font-variant-numeric:tabular-nums;margin:5px 0;overflow-wrap:anywhere}
+#tab-financeiro .rx-value.rx-risk{color:#fca5a5}#tab-financeiro .rx-value.rx-attn{color:#fbbf24}#tab-financeiro .rx-value.rx-ok{color:#6ee7b7}
+#tab-financeiro .rx-section{margin:20px 0 8px;padding-top:12px;border-top:1px solid #33445b;font-weight:700;color:#d6e3f2}
+#tab-financeiro .rx-scroll{overflow-x:auto;max-width:100%}#tab-financeiro .rx-table{min-width:590px;font-size:12px}#tab-financeiro .rx-table td:not(:first-child),#tab-financeiro .rx-table th:not(:first-child){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tab-financeiro .rx-notice{margin:10px 0;padding:10px 12px;background:#282518;border:1px solid #6d562e;border-radius:7px;color:#facc80;font-size:12px;line-height:1.55}
+@media(max-width:650px){#tab-financeiro .rx-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-financeiro .rx-card{padding:9px}#tab-financeiro .rx-value{font-size:17px}}
+</style>
 <div id="fin-empresa-body">
-  <section id="fin-pane-bal" class="fin-c-pane"><div class="fin-c-panel" id="fn-termometro"></div></section>
+  <section id="fin-pane-rx" class="fin-c-pane" aria-label="Raio X Mercado Livre"><div class="fin-c-panel" id="fin-raiox-root" aria-live="polite">Aguardando dados autorizados.</div></section>
+  <section id="fin-pane-bal" class="fin-c-pane" hidden><div class="fin-c-panel" id="fn-termometro"></div></section>
   <section id="fin-pane-desp" class="fin-c-pane" hidden>
       <div class="fin-c-panel">
         <div class="fin-desp-toolbar"><h3 style="margin:0">Lançamentos</h3><button class="fin-desp-btn" id="fin-desp-add" type="button">+ Lançar despesa</button></div>
@@ -12362,6 +12375,66 @@ const finMpAntecipacao={
 try{finMpAntecipacao.wire();}catch(e){console.error('finMpAntecipacao.wire',e);}
 window.finMpAntecipacao=finMpAntecipacao;
 
+// CORR-FIN-INDEX-RAIOX-01: somente apresentação do retorno autorizado FIN-V2.
+// Nenhuma consulta adicional ao Supabase, ML ou MP; nenhum lançamento ou dado persistido.
+const finRaioX=(()=>{
+  const E=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+  const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
+  const N=v=>num(v)==null?'—':num(v).toLocaleString('pt-BR',{maximumFractionDigits:2});
+  const F=v=>num(v)==null?'—':num(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const sum=(rows,key,empty=0)=>!rows.length?empty:rows.some(r=>num(r[key])==null)?null:rows.reduce((a,r)=>a+num(r[key]),0);
+  const moneySum=(rows,key,empty=0)=>{const s=sum(rows,key,empty);return s==null?null:Math.round(s*100)/100;};
+  const D=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v??''))?String(v).split('-').reverse().join('/'): '—';
+  const DT=v=>{const d=new Date(v);return v&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(d):'—';};
+  const card=(l,v,sub='',cls='')=>`<div class="rx-card"><div class="rx-label">${E(l)}</div><div class="rx-value ${cls}">${E(v)}</div>${sub?`<div class="rx-label">${E(sub)}</div>`:''}</div>`;
+  const table=(head,rows)=>`<div class="rx-scroll"><table class="fin-c-table rx-table"><thead><tr>${head.map(x=>`<th scope="col">${E(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${E(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const sec=s=>`<div class="rx-section">${E(s)}</div>`;
+  const warn=s=>`<div class="rx-notice">${E(s)}</div>`;
+  const note=s=>`<p class="fin-c-muted">${E(s)}</p>`;
+  const status={a_enviar:'A despachar',enviado:'Registrado como enviado',revisar_status:'Status a revisar'};
+  const cats={'Liberacao venda ML/Pix':'Liberações de vendas ML/Pix','Debito devolucoes/reclamacoes':'Débitos por devoluções/reclamações','Debito divida/dinheiro retido':'Débitos por dívida/dinheiro retido','Retencao reclamacoes':'Retenções de reclamações','Taxa antecipacao MP':'Taxas de antecipação identificadas no PDF','Entrada dinheiro outros':'Outras entradas de dinheiro','Pix enviado':'Pix enviados','Parcela emprestimo a conciliar':'Parcelas de empréstimo a conciliar','Emprestimo recebido':'Empréstimos recebidos'};
+  function render(p,m){
+    const root=document.getElementById('fin-raiox-root');if(!root)return;
+    root.textContent='';
+    try{
+      const f=p?.financeiro,q=p?.qualidade,flow=p?.fluxo_mp_documental,raw=p?.raio_x_ml_operacional;
+      let html='<div class="fin-c-flex"><h3>Raio X · Mercado Livre</h3><span class="fin-c-status">'+E(q?.situacao_homologacao||'Não homologado')+'</span></div>';
+      html+=note('Posição operacional atual, quando fornecida pelo servidor. Valores de competência e caixa documental são controles distintos. Fonte: Financeiro V2 · atualização pelo botão Atualizar, sem consultas extras ao ML/MP.');
+      if(Array.isArray(raw)&&raw.length&&raw.every(r=>r&&typeof r==='object'&&num(r.pedidos)!=null&&num(r.pedidos)>=0)){
+        const waiting=raw.filter(r=>r.status==='a_enviar'),sent=raw.filter(r=>r.status==='enviado');
+        const known=waiting.filter(r=>r.situacao_credito==='CREDITO_IDENTIFICADO'),unknown=waiting.filter(r=>r.situacao_credito==='SEM_VINCULO_DOCUMENTAL'),sentUnknown=sent.filter(r=>r.situacao_credito==='SEM_VINCULO_DOCUMENTAL');
+        const pending=sum(waiting,'pedidos'),late=sum(waiting,'atrasados_por_dia'), units=sum(waiting,'unidades');
+        const newest=raw.map(r=>r.ultima_atualizacao).filter(v=>v&&Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+        const needs=moneySum(waiting,'custo_reposicao'),cost=moneySum(waiting,'custo_catalogo'),historical=moneySum(waiting,'custo_historico');
+        html+=sec('01 · Exposição operacional atual');
+        html+='<div class="rx-grid">'+card('A despachar',N(pending),N(units)+' unidades comerciais')+card('Atrasados pelo APP',N(late),pending>0&&late!=null?N(100*late/pending)+'% dos pedidos a despachar':'Prazo por dia, não índice de reputação',late>0?'rx-risk':'')+card('Faturamento a despachar',F(moneySum(waiting,'bruto')),'Valor bruto comercial')+card('Líquido comercial a despachar',F(moneySum(waiting,'liquido_comercial')),'Não é caixa disponível')+card('Capital estimado para reposição',F(needs),'Custo de reposição · sem abatimento de estoque','rx-attn')+card('Créditos comprovados a despachar',F(moneySum(known,'credito_identificado')),N(sum(known,'pedidos'))+' pedidos com vínculo')+card('Registrados como enviados',N(sum(sent,'pedidos')),'Status no APP; pode exigir revisão logística')+card('Enviados sem vínculo de crédito',F(moneySum(sentUnknown,'liquido_comercial')),N(sum(sentUnknown,'pedidos'))+' pedidos a conciliar','rx-attn')+card('A despachar sem vínculo de crédito',F(moneySum(unknown,'liquido_comercial')),N(sum(unknown,'pedidos'))+' pedidos a conciliar','rx-attn')+'</div>';
+        html+=note('Última atualização de venda registrada: '+DT(newest)+'. O horário indica a alteração mais recente no conjunto, não a atualização de todos os pedidos.');
+        html+=warn('Crédito identificado = lançamento documental encontrado, não saldo atual. Sem vínculo documental não significa valor a receber nem venda não antecipada. A restrição financeira deve ser conferida no painel oficial do ML; este APP não confirma sua retirada.');
+        if(raw.some(r=>!['a_enviar','enviado'].includes(r.status)))html+=warn('Há pedidos com status misto ou não reconhecido. Revise as linhas de diagnóstico; não foram somados aos dois grupos principais.');
+        html+=sec('02 · Recebíveis por situação logística');
+        html+=table(['Situação / evidência','Pedidos','Líquido comercial','Crédito comprovado','Custo reposição'],raw.map(r=>[(status[r.status]||r.status)+' · '+(r.situacao_credito==='CREDITO_IDENTIFICADO'?'Crédito identificado':r.situacao_credito==='SEM_VINCULO_DOCUMENTAL'?'Sem vínculo documental':'A revisar'),N(r.pedidos),F(r.liquido_comercial),F(r.credito_identificado),F(r.custo_reposicao)]));
+        html+=sec('03 · Comparação dos custos de pedidos a despachar');
+        html+=table(['Referência','Valor'],[['Custo histórico das vendas',F(historical)],['Custo cadastrado no catálogo',F(cost)],['Custo estimado de reposição',F(needs)],['Pedidos sem prazo (a despachar)',N(sum(waiting,'pedidos_sem_prazo'))],['Linhas sem custo de reposição (a despachar)',N(sum(waiting,'linhas_sem_custo_reposicao'))]]);
+        html+=note('Não representa cotação de fornecedor nem necessidade líquida após estoque físico. Prazo de postagem usa a data registrada no APP, em São Paulo.');
+      }else{html+=warn('Posição operacional não disponibilizada nesta competência. Para consultar os pedidos atuais, selecione o mês vigente e atualize. Ausência de dados não significa zero.');}
+      html+=sec('04 · Resultado da competência e evidências financeiras');
+      html+='<div class="rx-grid">'+card('Taxas de antecipação identificadas',F(f?.antecipacao_identificada),N(f?.eventos_antecipacao)+' evento(s) reconhecido(s)')+card('Subtotal ML antes dos tributos',F(f?.subtotal_ml_antes_imposto),'Resultado parcial, não caixa')+card('Subtotal gerencial consolidado',F(f?.subtotal_parcial_antes_tributos),'Não homologado')+'</div>';
+      if(flow&&typeof flow==='object'&&num(flow.movimentos)!=null){
+        html+=sec('05 · Fluxo documental MP · '+D(flow.periodo_ini)+' a '+D(flow.periodo_fim));
+        html+='<div class="rx-grid">'+card('Entradas no extrato',F(flow.entradas))+card('Saídas no extrato',F(flow.saidas))+card('Saldo final do extrato',F(flow.saldo_final),'Não é saldo em tempo real')+card('Movimentos documentais',N(flow.movimentos))+card('Divergências de saldo',N(flow.divergencias),'Linhas com divergência',num(flow.divergencias)===0?'rx-ok':'rx-risk')+card('Créditos com vínculo',F(flow.valor_creditos_com_vinculo),N(flow.creditos_com_vinculo)+' lançamentos vinculados')+'</div>';
+        if(Array.isArray(flow.categorias))html+='<details class="fin-c-details"><summary>Detalhar movimentos por natureza documental</summary>'+table(['Categoria preliminar','Movimentos','Entradas','Saídas'],flow.categorias.filter(c=>c&&typeof c==='object').map(c=>[cats[c.categoria_preliminar]||c.categoria_preliminar,N(c.movimentos),F(c.creditos),F(c.debitos)]))+'</details>';
+        html+=note('Transferências, empréstimos, retenções e restituições não são automaticamente receita/despesa. As taxas comprovadas por CSV e PDF são tratadas pelo motor sem somar duas vezes.');
+      }else html+=note('Detalhamento documental de fluxo não disponível nesta competência. Consulte Auditoria para verificar cobertura.');
+      html+=sec('06 · Qualidade e auditoria');
+      html+=table(['Controle','Posição'],[['Extrato MP registrado',N(q?.dias_mp_extrato)+' / '+N(q?.dias_mes)+' dias'],['Cobertura CSV de antecipações',N(q?.dias_mp_antecipacao)+' / '+N(q?.dias_mes)+' dias'],['Conciliação oficial ML',N(q?.dias_ml_conciliacao)+' / '+N(q?.dias_mes)+' dias'],['Perdas sem valor apurado',N(q?.perdas_pendentes_ml)],['Tarifas fixas nulas (verificar aplicabilidade)',N(q?.tarifas_fixas_nulas_ml)],['Apuração fiscal',q?.situacao_evidencia_tributaria||'—']]);
+      if(Array.isArray(q?.pendencias_consolidadas)&&q.pendencias_consolidadas.length)html+='<details class="fin-c-details"><summary>Ressalvas registradas pelo motor</summary><ul>'+q.pendencias_consolidadas.map(x=>'<li>'+E(x)+'</li>').join('')+'</ul></details>';
+      html+='<div class="fin-c-flex" style="margin-top:16px"><button type="button" class="fin-c-btn" data-fin-open="bal">Ver balancete</button><button type="button" class="fin-c-btn" data-fin-open="desp">Despesas / antecipações</button><button type="button" class="fin-c-btn" data-fin-open="aud">Auditoria / integração</button></div>';
+      root.innerHTML=html;
+    }catch(e){root.textContent='Raio X indisponível: '+(e.message||String(e))+'. Consulte o balancete; nenhum dado presumido.';}
+  }
+  return {render};
+})();
+
 const finMacro={
   mes:null,loaded:false,_shp:null,
   _g:id=>document.getElementById(id),
@@ -12380,17 +12453,17 @@ const finMacro={
   _num(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('pt-BR');},
   _row(label,value,big=false){return '<tr'+(big?' class="big"':'')+'><td>'+this._esc(label)+'</td><td class="n">'+this._esc(value)+'</td></tr>';},
   _controls(enabled){for(const id of ['fin-desp-add','fin-mp-extrato-selecionar','fin-mp-extrato-confirmar','fin-mp-extrato-arquivo']){const x=this._g(id);if(x)x.disabled=!enabled;}},
-  pane:'bal',
-  selectPane(p){if(!['bal','desp','fis','aud'].includes(p))return;this.pane=p;for(const k of ['bal','desp','fis','aud']){const el=this._g('fin-pane-'+k);if(el)el.hidden=k!==p;}document.querySelectorAll('#tab-financeiro [data-fin-pane]').forEach(b=>{const on=b.dataset.finPane===p;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});},
+  pane:'rx',
+  selectPane(p){if(!['rx','bal','desp','fis','aud'].includes(p))return;this.pane=p;for(const k of ['rx','bal','desp','fis','aud']){const el=this._g('fin-pane-'+k);if(el)el.hidden=k!==p;}document.querySelectorAll('#tab-financeiro [data-fin-pane]').forEach(b=>{const on=b.dataset.finPane===p;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});},
   _clear(message){
     this._g('fm-global-status').textContent=message;
-    for(const id of ['fn-termometro','fm-fiscal','fm-auditoria','fin-desp-resumo','fin-desp-list','fin-desp-status','fin-mp-extrato-mes','fin-mp-extrato-preview','fin-mp-extrato-status']){const x=this._g(id);if(x)x.textContent='';}
+    for(const id of ['fin-raiox-root','fn-termometro','fm-fiscal','fm-auditoria','fin-desp-resumo','fin-desp-list','fin-desp-status','fin-mp-extrato-mes','fin-mp-extrato-preview','fin-mp-extrato-status']){const x=this._g(id);if(x)x.textContent='';}
     this._g('fm-nota').textContent='Fonte: RPC financeira auditada. Sem cálculo local substitutivo.';
     this._controls(false);
     // Uma prévia de importação nunca deve sobreviver à troca de sessão/competência.
     finMpAntecipacao._pre=null;this._g('fin-mp-extrato-confirmar').style.display='none';this._g('fin-mp-extrato-arquivo').value='';
   },
-  limpar(){this._seq++;this.loaded=false;this._clear('Aguardando acesso autorizado.');finDespesas.close();this.selectPane('bal');},
+  limpar(){this._seq++;this.loaded=false;this._clear('Aguardando acesso autorizado.');finDespesas.close();this.selectPane('rx');},
   _validate(p,m){
     if(!p||p.versao!=='SELECTA-FIN-V2'||p.competencia!==m+'-01')throw Error('Resposta RPC inválida ou competência divergente.');
     for(const k of ['receita_comercial','financeiro','qualidade','cobertura_fiscal','referencia_tributaria']){
@@ -12406,6 +12479,7 @@ const finMacro={
     return true;
   },
   _render(p,m){
+    finRaioX.render(p,m);
     const f=p.financeiro,q=p.qualidade,n=p.cobertura_fiscal,t=p.referencia_tributaria;
     const E=v=>this._esc(v),F=v=>this._money(v),N=v=>this._num(v);
     const R=(l,v,cls='')=>'<tr class="'+cls+'"><td>'+E(l)+'</td><td>'+E(v)+'</td></tr>';
@@ -12452,7 +12526,7 @@ const finMacro={
       if(error)throw error;
       const disponivel=this._validate(data,m);
       if(m<'2026-08'){this._clear('Competência fora da auditoria operacional. Receitas preservadas no Fiscal.');return;}
-      if(disponivel)this._render(data,m);else this._clear('Nenhuma base mensal localizada. Não presumir zero.');
+      if(disponivel)this._render(data,m);else{this._clear('Nenhuma base mensal localizada. Não presumir zero.');finRaioX.render(data,m);}
       // CRUD de despesas existente: somente sua lista, sem recalcular o balancete.
       let despesas=null,despErro=null;
       try{despesas=await selectaLerTudo('ecom_despesa_op','id,data,descricao,valor,competencia,categoria,canal,situacao,data_pagamento,comprovante_ref,origem_registro,anulado_em,criado_em');}catch(e){despErro=e.message||String(e);}
